@@ -87,6 +87,46 @@ Run these from the project root:
 | `npm run install:all` | Installs packages only |
 | `npm run build` | Builds the website for production |
 
+## Working with branches
+
+Each partner works on their own branch, and changes reach `main` only through a pull request.
+
+| Partner | Branch |
+|---|---|
+| Anten | `anten` |
+| Akriti | `akriti` |
+
+**First time:** switch to your branch (use your own branch name).
+
+```bash
+git fetch
+git switch akriti
+```
+
+**Every day:**
+
+1. Make sure you're on your branch: `git branch --show-current`.
+2. Pull in the latest `main` before you start:
+
+   ```bash
+   git fetch
+   git merge origin/main
+   ```
+
+3. Commit and push your work. It goes to your branch only.
+
+   ```bash
+   git add <files>
+   git commit -m "Short message"
+   git push
+   ```
+
+4. When a feature is ready, open a pull request from your branch into `main` on GitHub. The other partner reviews it and merges it.
+
+Never commit or push directly to `main`.
+
+If a pull request changes `server/sql/schema.sql`, the other partner needs to reset their database after merging: run `DROP TABLE` for the changed table in MySQL, then `npm run db:setup`.
+
 ## Test account
 
 Admin: `annajohnson@flooring.com` / `Anna@12345`

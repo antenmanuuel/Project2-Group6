@@ -17,6 +17,70 @@ const EMPTY_FORM = {
   description: '',
 }
 
+const CATEGORIES = ['Hardwood', 'Engineered wood', 'Vinyl plank', 'Porcelain tile', 'Ceramic tile', 'Laminate', 'Carpet']
+const PRICING_UNITS = [
+  { value: 'sq ft', label: 'per sq ft' },
+  { value: 'box', label: 'per box' },
+  { value: 'piece', label: 'per piece' },
+  { value: 'roll', label: 'per roll' },
+]
+
+// Same rules as the server (server/src/routes/admin.js), checked live as Anna types.
+function validate(form) {
+  const errors = {}
+  const required = [
+    ['name', 'Name', 100],
+    ['manufacturer', 'Manufacturer', 100],
+    ['style', 'Material / style', 100],
+    ['color', 'Color', 50],
+  ]
+  for (const [field, label, max] of required) {
+    const value = form[field].trim()
+    if (!value) errors[field] = `${label} is required.`
+    else if (value.length > max) errors[field] = `${label} must be ${max} characters or fewer.`
+  }
+
+  const price = Number(form.unit_price)
+  if (String(form.unit_price).trim() === '' || !Number.isFinite(price)) errors.unit_price = 'Unit price is required.'
+  else if (price < 0) errors.unit_price = "Unit price can't be negative."
+  else if (price > 99999999.99) errors.unit_price = 'Unit price is too large.'
+
+  if (form.dimensions.trim().length > 50) errors.dimensions = 'Dimensions must be 50 characters or fewer.'
+
+  if (String(form.coverage_per_box).trim() !== '') {
+    const coverage = Number(form.coverage_per_box)
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99) {
+      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99.'
+    }
+  }
+  return errors
+}
+
+const allTouched = Object.fromEntries(Object.keys(EMPTY_FORM).map((name) => [name, true]))
+
+// Red border when the field has an error, like the registration form.
+const inputClass = (error) =>
+  `w-full rounded-md border bg-white px-3 py-2 text-ink focus:ring-2 focus:outline-none ${
+    error ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : 'border-line focus:border-espresso focus:ring-espresso/15'
+  }`
+
+// Label, the input itself, and a red error message underneath.
+function Field({ name, label, error, children }) {
+  return (
+    <div>
+      <label htmlFor={`product-${name}`} className="mb-1 block text-xs font-medium text-muted">
+        {label}
+      </label>
+      {children}
+      {error && (
+        <p id={`product-${name}-error`} className="mt-1 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function Products() {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
@@ -27,6 +91,39 @@ export default function Products() {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
+  // Fields Anna has typed in; their errors show live. Server errors show regardless.
+  const [touched, setTouched] = useState({})
+  const [serverErrors, setServerErrors] = useState({})
+
+  const clientErrors = validate(form)
+  const errorFor = (name) => (touched[name] ? clientErrors[name] : undefined) || serverErrors[name]
+
+  // Props shared by every input: id, value, change/blur handlers, red border and error link.
+  function fieldProps(name) {
+    const error = errorFor(name)
+    return {
+      id: `product-${name}`,
+      name,
+      value: form[name],
+      onChange: (e) => {
+        setForm({ ...form, [name]: e.target.value })
+        if (serverErrors[name]) setServerErrors({ ...serverErrors, [name]: undefined })
+        setFormError('')
+      },
+      onBlur: (e) => {
+        if (e.target.value) setTouched({ ...touched, [name]: true })
+      },
+      'aria-invalid': error ? true : undefined,
+      'aria-describedby': error ? `product-${name}-error` : undefined,
+      className: inputClass(error),
+    }
+  }
+
+  function resetFormState() {
+    setFormError('')
+    setTouched({})
+    setServerErrors({})
+  }
 
   // 1. Load all products from the database
   useEffect(() => {
@@ -41,7 +138,7 @@ export default function Products() {
   function handleOpenAdd() {
     setEditingId(null)
     setForm(EMPTY_FORM)
-    setFormError('')
+    resetFormState()
     setModalOpen(true)
   }
 
@@ -60,15 +157,18 @@ export default function Products() {
       coverage_per_box: product.coverage_per_box ?? '',
       description: product.description || '',
     })
-    setFormError('')
+    resetFormState()
     setModalOpen(true)
   }
 
   // 2. CREATE or UPDATE product in the SQL table
   async function handleSubmit(e) {
     e.preventDefault()
-    setSaving(true)
     setFormError('')
+    setTouched(allTouched)
+    if (Object.keys(clientErrors).length > 0) return
+
+    setSaving(true)
 
     const payload = {
       name: form.name.trim(),
@@ -100,7 +200,13 @@ export default function Products() {
 
       setModalOpen(false)
     } catch (err) {
-      setFormError(errorMessage(err, editingId ? 'Failed to update product' : 'Failed to add product'))
+      const fields = err.response?.data?.fields
+      if (fields) {
+        setServerErrors(fields)
+        setFormError('Please fix the highlighted fields.')
+      } else {
+        setFormError(errorMessage(err, editingId ? 'Failed to update product' : 'Failed to add product'))
+      }
     } finally {
       setSaving(false)
     }
@@ -233,159 +339,67 @@ export default function Products() {
               </p>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
-              <div>
-                <label htmlFor="product-name" className="mb-1 block text-xs font-medium text-muted">Product Name *</label>
-                <input
-                  id="product-name"
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g., Solid oak hardwood"
-                  className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                />
-              </div>
+            <form onSubmit={handleSubmit} noValidate className="space-y-3.5 text-sm">
+              <Field name="name" label="Product Name *" error={errorFor('name')}>
+                <input type="text" maxLength={100} placeholder="e.g., Solid oak hardwood" {...fieldProps('name')} />
+              </Field>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="product-category" className="mb-1 block text-xs font-medium text-muted">Category / Type *</label>
-                  <select
-                    id="product-category"
-                    value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  >
-                    <option value="Hardwood">Hardwood</option>
-                    <option value="Engineered wood">Engineered wood</option>
-                    <option value="Vinyl plank">Vinyl plank</option>
-                    <option value="Porcelain tile">Porcelain tile</option>
-                    <option value="Ceramic tile">Ceramic tile</option>
-                    <option value="Laminate">Laminate</option>
-                    <option value="Carpet">Carpet</option>
+                <Field name="category" label="Category / Type *">
+                  <select {...fieldProps('category')}>
+                    {CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
                   </select>
-                </div>
-
-                <div>
-                  <label htmlFor="product-color" className="mb-1 block text-xs font-medium text-muted">Color *</label>
-                  <input
-                    id="product-color"
-                    type="text"
-                    required
-                    maxLength={50}
-                    value={form.color}
-                    onChange={(e) => setForm({ ...form, color: e.target.value })}
-                    placeholder="e.g., Natural"
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  />
-                </div>
+                </Field>
+                <Field name="color" label="Color *" error={errorFor('color')}>
+                  <input type="text" maxLength={50} placeholder="e.g., Natural" {...fieldProps('color')} />
+                </Field>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="product-manufacturer" className="mb-1 block text-xs font-medium text-muted">Manufacturer / Brand *</label>
-                  <input
-                    id="product-manufacturer"
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={form.manufacturer}
-                    onChange={(e) => setForm({ ...form, manufacturer: e.target.value })}
-                    placeholder="e.g., Bruce"
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="product-style" className="mb-1 block text-xs font-medium text-muted">Material / Style *</label>
-                  <input
-                    id="product-style"
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={form.style}
-                    onChange={(e) => setForm({ ...form, style: e.target.value })}
-                    placeholder='e.g., Plank 3¼"'
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  />
-                </div>
+                <Field name="manufacturer" label="Manufacturer / Brand *" error={errorFor('manufacturer')}>
+                  <input type="text" maxLength={100} placeholder="e.g., Bruce" {...fieldProps('manufacturer')} />
+                </Field>
+                <Field name="style" label="Material / Style *" error={errorFor('style')}>
+                  <input type="text" maxLength={100} placeholder='e.g., Plank 3¼"' {...fieldProps('style')} />
+                </Field>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="product-unit_price" className="mb-1 block text-xs font-medium text-muted">Unit Price ($) *</label>
-                  <input
-                    id="product-unit_price"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="99999999.99"
-                    required
-                    value={form.unit_price}
-                    onChange={(e) => setForm({ ...form, unit_price: e.target.value })}
-                    placeholder="7.50"
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="product-pricing_unit" className="mb-1 block text-xs font-medium text-muted">Pricing Unit *</label>
-                  <select
-                    id="product-pricing_unit"
-                    value={form.pricing_unit}
-                    onChange={(e) => setForm({ ...form, pricing_unit: e.target.value })}
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  >
-                    <option value="sq ft">per sq ft</option>
-                    <option value="box">per box</option>
-                    <option value="piece">per piece</option>
-                    <option value="roll">per roll</option>
+                <Field name="unit_price" label="Unit Price ($) *" error={errorFor('unit_price')}>
+                  <input type="number" step="0.01" min="0" placeholder="7.50" {...fieldProps('unit_price')} />
+                </Field>
+                <Field name="pricing_unit" label="Pricing Unit *">
+                  <select {...fieldProps('pricing_unit')}>
+                    {PRICING_UNITS.map((unit) => (
+                      <option key={unit.value} value={unit.value}>
+                        {unit.label}
+                      </option>
+                    ))}
                   </select>
-                </div>
+                </Field>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="product-dimensions" className="mb-1 block text-xs font-medium text-muted">Dimensions (optional)</label>
+                <Field name="dimensions" label="Dimensions (optional)" error={errorFor('dimensions')}>
                   <input
-                    id="product-dimensions"
                     type="text"
                     maxLength={50}
-                    value={form.dimensions}
-                    onChange={(e) => setForm({ ...form, dimensions: e.target.value })}
-                    placeholder='e.g., 12" × 24" or 12&apos; roll'
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
+                    placeholder={`e.g., 12" × 24" or 12' roll`}
+                    {...fieldProps('dimensions')}
                   />
-                </div>
-
-                <div>
-                  <label htmlFor="product-coverage_per_box" className="mb-1 block text-xs font-medium text-muted">Sq. Ft. / Box (optional)</label>
-                  <input
-                    id="product-coverage_per_box"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="999999.99"
-                    value={form.coverage_per_box}
-                    onChange={(e) => setForm({ ...form, coverage_per_box: e.target.value })}
-                    placeholder="22.0"
-                    className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                  />
-                </div>
+                </Field>
+                <Field name="coverage_per_box" label="Sq. Ft. / Box (optional)" error={errorFor('coverage_per_box')}>
+                  <input type="number" step="0.01" min="0" placeholder="22.0" {...fieldProps('coverage_per_box')} />
+                </Field>
               </div>
 
-              <div>
-                <label htmlFor="product-description" className="mb-1 block text-xs font-medium text-muted">Description (optional)</label>
-                <textarea
-                  id="product-description"
-                  rows={2}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="e.g., Classic solid oak, refinishable."
-                  className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
-                />
-              </div>
+              <Field name="description" label="Description (optional)">
+                <textarea rows={2} placeholder="e.g., Classic solid oak, refinishable." {...fieldProps('description')} />
+              </Field>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

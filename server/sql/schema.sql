@@ -24,3 +24,21 @@ CREATE TABLE IF NOT EXISTS Client (
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT uq_client_email UNIQUE (email)
 );
+
+-- Flooring catalog that Anna manages from the Products page.
+CREATE TABLE IF NOT EXISTS Product (
+  product_id       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name             VARCHAR(100)  NOT NULL,
+  description      TEXT          NULL,
+  category         VARCHAR(50)   NOT NULL,  -- e.g. Hardwood, Vinyl plank, Carpet
+  manufacturer     VARCHAR(100)  NOT NULL,  -- brand
+  style            VARCHAR(100)  NOT NULL,  -- material / style
+  color            VARCHAR(50)   NOT NULL,
+  unit_price       DECIMAL(10,2) NOT NULL,
+  pricing_unit     VARCHAR(20)   NOT NULL DEFAULT 'sq ft',  -- sq ft, box, piece or roll
+  dimensions       VARCHAR(50)   NULL,
+  coverage_per_box DECIMAL(8,2)  NULL,      -- square feet one box covers
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT chk_product_price CHECK (unit_price >= 0)
+);

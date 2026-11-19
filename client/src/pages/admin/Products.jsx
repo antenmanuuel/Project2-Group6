@@ -23,6 +23,7 @@ export default function Products() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
+  const [formError, setFormError] = useState('')
 
   // 1. FETCH all products from the SQL table
   async function fetchProducts() {
@@ -50,6 +51,7 @@ export default function Products() {
   function handleOpenAdd() {
     setEditingId(null)
     setForm(EMPTY_FORM)
+    setFormError('')
     setModalOpen(true)
   }
 
@@ -68,6 +70,7 @@ export default function Products() {
       coverage_per_box: product.coverage_per_box ?? '',
       description: product.description || '',
     })
+    setFormError('')
     setModalOpen(true)
   }
 
@@ -75,7 +78,7 @@ export default function Products() {
   async function handleSubmit(e) {
     e.preventDefault()
     setSaving(true)
-    setError('')
+    setFormError('')
 
     const payload = {
       name: form.name.trim(),
@@ -101,9 +104,11 @@ export default function Products() {
         body: JSON.stringify(payload),
       })
 
-      if (!res.ok) throw new Error(editingId ? 'Failed to update product' : 'Failed to add product')
-
-      const savedProduct = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || (editingId ? 'Failed to update product' : 'Failed to add product'))
+      }
+      const savedProduct = data
 
       if (editingId) {
         // Update row immediately in UI state
@@ -117,7 +122,7 @@ export default function Products() {
 
       setModalOpen(false)
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSaving(false)
     }
@@ -132,7 +137,10 @@ export default function Products() {
         method: 'DELETE',
         credentials: 'include',
       })
-      if (!res.ok) throw new Error('Failed to delete product')
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error || 'Failed to delete product')
+      }
 
       // Remove row immediately from UI state
       setProducts((prev) => prev.filter((item) => item.product_id !== productId))
@@ -149,11 +157,11 @@ export default function Products() {
   }
 
   return (
-    <div className="p-8 md:p-10">
+    <div>
       {/* Header */}
       <div className="mb-7 flex items-start justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-semibold text-ink">Flooring catalog</h1>
+          <h1 className="font-serif text-4xl font-medium text-ink">Flooring catalog</h1>
           <p className="mt-1 text-sm text-muted">Products and prices clients can choose from.</p>
         </div>
         <button
@@ -248,12 +256,19 @@ export default function Products() {
               {editingId ? 'Edit product' : 'Add product'}
             </h2>
 
+            {formError && (
+              <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {formError}
+              </p>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Product Name *</label>
                 <input
                   type="text"
                   required
+                  maxLength={100}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="e.g., Solid oak hardwood"
@@ -284,6 +299,7 @@ export default function Products() {
                   <input
                     type="text"
                     required
+                    maxLength={50}
                     value={form.color}
                     onChange={(e) => setForm({ ...form, color: e.target.value })}
                     placeholder="e.g., Natural"
@@ -298,6 +314,7 @@ export default function Products() {
                   <input
                     type="text"
                     required
+                    maxLength={100}
                     value={form.manufacturer}
                     onChange={(e) => setForm({ ...form, manufacturer: e.target.value })}
                     placeholder="e.g., Bruce"
@@ -310,6 +327,7 @@ export default function Products() {
                   <input
                     type="text"
                     required
+                    maxLength={100}
                     value={form.style}
                     onChange={(e) => setForm({ ...form, style: e.target.value })}
                     placeholder='e.g., Plank 3¼"'
@@ -325,6 +343,7 @@ export default function Products() {
                     type="number"
                     step="0.01"
                     min="0"
+                    max="99999999.99"
                     required
                     value={form.unit_price}
                     onChange={(e) => setForm({ ...form, unit_price: e.target.value })}
@@ -353,6 +372,7 @@ export default function Products() {
                   <label className="mb-1 block text-xs font-medium text-muted">Dimensions (optional)</label>
                   <input
                     type="text"
+                    maxLength={50}
                     value={form.dimensions}
                     onChange={(e) => setForm({ ...form, dimensions: e.target.value })}
                     placeholder='e.g., 12" × 24" or 12&apos; roll'
@@ -366,6 +386,7 @@ export default function Products() {
                     type="number"
                     step="0.01"
                     min="0"
+                    max="999999.99"
                     value={form.coverage_per_box}
                     onChange={(e) => setForm({ ...form, coverage_per_box: e.target.value })}
                     placeholder="22.0"

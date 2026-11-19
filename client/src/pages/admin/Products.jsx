@@ -56,6 +56,16 @@ function validate(form) {
   return errors
 }
 
+// Same image rules as the server (server/src/upload.js).
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+function validateImage(file) {
+  if (!IMAGE_TYPES.includes(file.type)) return 'Image must be a JPG, PNG or WebP file.'
+  if (file.size > MAX_IMAGE_BYTES) return 'Image must be 5 MB or smaller.'
+  return ''
+}
+
 const allTouched = Object.fromEntries(Object.keys(EMPTY_FORM).map((name) => [name, true]))
 
 // Red border when the field has an error, like the registration form.
@@ -94,6 +104,11 @@ export default function Products() {
   // Fields Anna has typed in; their errors show live. Server errors show regardless.
   const [touched, setTouched] = useState({})
   const [serverErrors, setServerErrors] = useState({})
+  // The photo: a newly chosen file (or null) and the preview shown in the form.
+  // The preview is the saved photo's URL when editing, or a local URL for a new file.
+  const [imageFile, setImageFile] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
+  const [imageError, setImageError] = useState('')
 
   const clientErrors = validate(form)
   const errorFor = (name) => (touched[name] ? clientErrors[name] : undefined) || serverErrors[name]
@@ -123,6 +138,27 @@ export default function Products() {
     setFormError('')
     setTouched({})
     setServerErrors({})
+    setImageFile(null)
+    setImageError('')
+  }
+
+  function handleImageChange(e) {
+    const file = e.target.files[0]
+    e.target.value = '' // lets Anna pick the same file again after removing it
+    if (!file) return
+
+    const problem = validateImage(file)
+    setImageError(problem)
+    setServerErrors({ ...serverErrors, image: undefined })
+    if (problem) return
+    setImageFile(file)
+    setImagePreview(URL.createObjectURL(file))
+  }
+
+  function handleRemoveImage() {
+    setImageFile(null)
+    setImagePreview('')
+    setImageError('')
   }
 
   // 1. Load all products from the database
@@ -139,6 +175,7 @@ export default function Products() {
     setEditingId(null)
     setForm(EMPTY_FORM)
     resetFormState()
+    setImagePreview('')
     setModalOpen(true)
   }
 
@@ -158,6 +195,7 @@ export default function Products() {
       description: product.description || '',
     })
     resetFormState()
+    setImagePreview(product.image_url || '')
     setModalOpen(true)
   }
 
@@ -166,7 +204,7 @@ export default function Products() {
     e.preventDefault()
     setFormError('')
     setTouched(allTouched)
-    if (Object.keys(clientErrors).length > 0) return
+    if (Object.keys(clientErrors).length > 0 || imageError) return
 
     setSaving(true)
 
@@ -183,10 +221,19 @@ export default function Products() {
       description: form.description.trim() || null,
     }
 
+    // Sent as multipart/form-data so the photo file can go along with the text fields.
+    const formData = new FormData()
+    for (const [key, value] of Object.entries(payload)) {
+      if (value !== null) formData.append(key, value)
+    }
+    if (imageFile) formData.append('image', imageFile)
+    else if (!imagePreview) formData.append('remove_image', 'true') // no photo chosen, or the old one was removed
+    const config = { headers: { 'Content-Type': 'multipart/form-data' } }
+
     try {
       const { data: savedProduct } = editingId
-        ? await api.put(`/admin/products/${editingId}`, payload)
-        : await api.post('/admin/products', payload)
+        ? await api.put(`/admin/products/${editingId}`, formData, config)
+        : await api.post('/admin/products', formData, config)
 
       if (editingId) {
         // Update row immediately in UI state
@@ -286,12 +333,21 @@ export default function Products() {
               products.map((p) => (
                 <tr key={p.product_id} className="align-top transition hover:bg-sand/25">
                   <td className="px-5 py-4">
-                    <div className="font-medium text-ink">{p.name}</div>
-                    {p.description && (
-                      <div className="mt-1 max-w-[200px] text-xs leading-relaxed text-muted">
-                        {p.description}
+                    <div className="flex gap-3">
+                      {p.image_url ? (
+                        <img src={p.image_url} alt="" className="h-12 w-12 shrink-0 rounded-md border border-line object-cover" />
+                      ) : (
+                        <div className="h-12 w-12 shrink-0 rounded-md border border-dashed border-line bg-sand/40" />
+                      )}
+                      <div>
+                        <div className="font-medium text-ink">{p.name}</div>
+                        {p.description && (
+                          <div className="mt-1 max-w-[200px] text-xs leading-relaxed text-muted">
+                            {p.description}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </td>
                   <td className="px-5 py-4 text-ink">{p.category}</td>
                   <td className="px-5 py-4 text-ink">
@@ -399,6 +455,44 @@ export default function Products() {
 
               <Field name="description" label="Description (optional)">
                 <textarea rows={2} placeholder="e.g., Classic solid oak, refinishable." {...fieldProps('description')} />
+              </Field>
+
+              <Field name="image" label="Photo (optional)" error={imageError || serverErrors.image}>
+                <div className="flex items-center gap-3">
+                  {imagePreview ? (
+                    <img src={imagePreview} alt="Product preview" className="h-20 w-20 rounded-md border border-line object-cover" />
+                  ) : (
+                    <div className="flex h-20 w-20 items-center justify-center rounded-md border border-dashed border-line bg-white text-xs text-muted">
+                      No photo
+                    </div>
+                  )}
+                  <div className="flex flex-col items-start gap-1.5">
+                    <label
+                      htmlFor="product-image"
+                      className="cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-sand"
+                    >
+                      {imagePreview ? 'Replace photo' : 'Choose photo'}
+                    </label>
+                    <input
+                      id="product-image"
+                      type="file"
+                      accept={IMAGE_TYPES.join(',')}
+                      onChange={handleImageChange}
+                      aria-describedby={imageError || serverErrors.image ? 'product-image-error' : undefined}
+                      className="sr-only"
+                    />
+                    {imagePreview && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveImage}
+                        className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
+                      >
+                        Remove photo
+                      </button>
+                    )}
+                    <span className="text-xs text-muted">JPG, PNG or WebP, up to 5 MB.</span>
+                  </div>
+                </div>
               </Field>
 
               <div className="flex justify-end gap-2 pt-2">

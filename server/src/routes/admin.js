@@ -33,6 +33,9 @@ router.get('/overview', async (req, res) => {
   res.json({
     greeting: rows[0].greeting,
     firstName: rows[0].first_name,
+    // There are no requests, quotes, orders or bills tables yet, so these are all 0.
+    // Each one becomes a COUNT/SUM query when its table is added.
+    stats: { newRequests: 0, openQuotes: 0, activeOrders: 0, unpaidBills: 0 },
     pendingSignups: pending.map((row) => ({ id: row.client_id, fullName: row.full_name })),
   })
 })

@@ -2,36 +2,29 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import api from '../../api/client'
 
-// Placeholder numbers until the requests, quotes, orders and bills tables exist.
-const stats = [
-  { label: 'New requests', value: '1' },
-  { label: 'Open quotes', value: '2' },
-  { label: 'Active orders', value: '1' },
-  { label: 'Unpaid bills', value: '$8,141.92' },
-]
-
-// Sample items until those tables exist. Sign-ups are real and come from the database.
-const sampleAttention = [
-  { kind: 'Request', text: 'Emma Walsh requested a quote (2 rooms)' },
-  { kind: 'Dispute', text: 'David Kim disputed bill B-1010' },
-  { kind: 'Overdue', text: 'Laura Chen’s bill B-1009 is 20 days old ($1,771.92)' },
-  { kind: 'Overdue', text: 'David Kim’s bill B-1010 is 10 days old ($6,370.00)' },
-]
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 function Overview() {
-  // Greeting, name and pending sign-ups come from the database (GET /api/admin/overview).
+  // Everything on this page comes from the database (GET /api/admin/overview).
   const [overview, setOverview] = useState(null)
 
   useEffect(() => {
     api.get('/admin/overview').then(({ data }) => setOverview(data))
   }, [])
 
-  const signups = (overview?.pendingSignups ?? []).map((client) => ({
+  const stats = overview?.stats
+  const cards = [
+    { label: 'New requests', value: stats?.newRequests },
+    { label: 'Open quotes', value: stats?.openQuotes },
+    { label: 'Active orders', value: stats?.activeOrders },
+    { label: 'Unpaid bills', value: stats && money.format(stats.unpaidBills) },
+  ]
+
+  const attention = (overview?.pendingSignups ?? []).map((client) => ({
     kind: 'Sign-up',
     text: `${client.fullName} signed up and is waiting for approval`,
     to: '/admin/clients',
   }))
-  const attention = [...signups, ...sampleAttention]
 
   return (
     <>
@@ -41,10 +34,10 @@ function Overview() {
       <p className="mt-1 text-muted">Here’s what needs your attention today.</p>
 
       <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
-        {stats.map((stat) => (
-          <div key={stat.label} className="rounded-lg border border-line bg-cream p-5 sm:p-6">
-            <p className="text-sm text-muted sm:text-base">{stat.label}</p>
-            <p className="mt-2 font-serif text-2xl font-medium sm:text-4xl">{stat.value}</p>
+        {cards.map((card) => (
+          <div key={card.label} className="rounded-lg border border-line bg-cream p-5 sm:p-6">
+            <p className="text-sm text-muted sm:text-base">{card.label}</p>
+            <p className="mt-2 min-h-8 font-serif text-2xl font-medium sm:min-h-10 sm:text-4xl">{card.value}</p>
           </div>
         ))}
       </div>
@@ -68,6 +61,9 @@ function Overview() {
             )}
           </li>
         ))}
+        {overview && attention.length === 0 && (
+          <li className="py-4 text-muted sm:pl-2">Nothing needs your attention right now.</li>
+        )}
       </ul>
     </>
   )

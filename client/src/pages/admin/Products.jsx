@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import api from '../../api/client'
 
-const API_URL = '/api/admin/products'
+// The server's error message, or a fallback if there isn't one.
+const errorMessage = (err, fallback) => err.response?.data?.error || fallback
+
 const EMPTY_FORM = {
   name: '',
   category: 'Hardwood',
@@ -25,26 +28,13 @@ export default function Products() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
 
-  // 1. FETCH all products from the SQL table
-  async function fetchProducts() {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await fetch(API_URL, {credentials: 'include',})
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(data.error || `Error ${res.status}: Failed to fetch products`)
-      }
-      setProducts(Array.isArray(data) ? data : [])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  // 1. Load all products from the database
   useEffect(() => {
-    fetchProducts()
+    api
+      .get('/admin/products')
+      .then(({ data }) => setProducts(data))
+      .catch((err) => setError(errorMessage(err, 'Failed to load products')))
+      .finally(() => setLoading(false))
   }, [])
 
   // Open modal for creating a new product
@@ -94,21 +84,9 @@ export default function Products() {
     }
 
     try {
-      const url = editingId ? `${API_URL}/${editingId}` : API_URL
-      const method = editingId ? 'PUT' : 'POST'
-
-      const res = await fetch(url, {
-        method,
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(data.error || (editingId ? 'Failed to update product' : 'Failed to add product'))
-      }
-      const savedProduct = data
+      const { data: savedProduct } = editingId
+        ? await api.put(`/admin/products/${editingId}`, payload)
+        : await api.post('/admin/products', payload)
 
       if (editingId) {
         // Update row immediately in UI state
@@ -122,7 +100,7 @@ export default function Products() {
 
       setModalOpen(false)
     } catch (err) {
-      setFormError(err.message)
+      setFormError(errorMessage(err, editingId ? 'Failed to update product' : 'Failed to add product'))
     } finally {
       setSaving(false)
     }
@@ -133,19 +111,12 @@ export default function Products() {
     if (!window.confirm(`Remove "${productName}" from the catalog?`)) return
 
     try {
-      const res = await fetch(`${API_URL}/${productId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Failed to delete product')
-      }
+      await api.delete(`/admin/products/${productId}`)
 
       // Remove row immediately from UI state
       setProducts((prev) => prev.filter((item) => item.product_id !== productId))
     } catch (err) {
-      setError(err.message)
+      setError(errorMessage(err, 'Failed to delete product'))
     }
   }
 
@@ -264,8 +235,9 @@ export default function Products() {
 
             <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Product Name *</label>
+                <label htmlFor="product-name" className="mb-1 block text-xs font-medium text-muted">Product Name *</label>
                 <input
+                  id="product-name"
                   type="text"
                   required
                   maxLength={100}
@@ -278,8 +250,9 @@ export default function Products() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Category / Type *</label>
+                  <label htmlFor="product-category" className="mb-1 block text-xs font-medium text-muted">Category / Type *</label>
                   <select
+                    id="product-category"
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                     className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
@@ -295,8 +268,9 @@ export default function Products() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Color *</label>
+                  <label htmlFor="product-color" className="mb-1 block text-xs font-medium text-muted">Color *</label>
                   <input
+                    id="product-color"
                     type="text"
                     required
                     maxLength={50}
@@ -310,8 +284,9 @@ export default function Products() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Manufacturer / Brand *</label>
+                  <label htmlFor="product-manufacturer" className="mb-1 block text-xs font-medium text-muted">Manufacturer / Brand *</label>
                   <input
+                    id="product-manufacturer"
                     type="text"
                     required
                     maxLength={100}
@@ -323,8 +298,9 @@ export default function Products() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Material / Style *</label>
+                  <label htmlFor="product-style" className="mb-1 block text-xs font-medium text-muted">Material / Style *</label>
                   <input
+                    id="product-style"
                     type="text"
                     required
                     maxLength={100}
@@ -338,8 +314,9 @@ export default function Products() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Unit Price ($) *</label>
+                  <label htmlFor="product-unit_price" className="mb-1 block text-xs font-medium text-muted">Unit Price ($) *</label>
                   <input
+                    id="product-unit_price"
                     type="number"
                     step="0.01"
                     min="0"
@@ -353,8 +330,9 @@ export default function Products() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Pricing Unit *</label>
+                  <label htmlFor="product-pricing_unit" className="mb-1 block text-xs font-medium text-muted">Pricing Unit *</label>
                   <select
+                    id="product-pricing_unit"
                     value={form.pricing_unit}
                     onChange={(e) => setForm({ ...form, pricing_unit: e.target.value })}
                     className="w-full rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
@@ -369,8 +347,9 @@ export default function Products() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Dimensions (optional)</label>
+                  <label htmlFor="product-dimensions" className="mb-1 block text-xs font-medium text-muted">Dimensions (optional)</label>
                   <input
+                    id="product-dimensions"
                     type="text"
                     maxLength={50}
                     value={form.dimensions}
@@ -381,8 +360,9 @@ export default function Products() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Sq. Ft. / Box (optional)</label>
+                  <label htmlFor="product-coverage_per_box" className="mb-1 block text-xs font-medium text-muted">Sq. Ft. / Box (optional)</label>
                   <input
+                    id="product-coverage_per_box"
                     type="number"
                     step="0.01"
                     min="0"
@@ -396,8 +376,9 @@ export default function Products() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Description (optional)</label>
+                <label htmlFor="product-description" className="mb-1 block text-xs font-medium text-muted">Description (optional)</label>
                 <textarea
+                  id="product-description"
                   rows={2}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}

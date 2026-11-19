@@ -115,4 +115,109 @@ router.delete('/clients/:id', async (req, res) => {
   res.status(204).end()
 })
 
+
+router.get('/products', async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute('SELECT * FROM Product ORDER BY product_id ASC')
+    res.json(rows)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/admin/products
+router.post('/products', async (req, res, next) => {
+  const {
+    name,
+    description,
+    category,
+    manufacturer,
+    style,
+    color,
+    unit_price,
+    pricing_unit,
+    dimensions,
+    coverage_per_box,
+  } = req.body
+
+  try {
+    const [result] = await pool.execute(
+      `INSERT INTO Product 
+        (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        name,
+        description || null,
+        category,
+        manufacturer,
+        style,
+        color,
+        unit_price,
+        pricing_unit || 'sq ft',
+        dimensions || null,
+        coverage_per_box ? Number(coverage_per_box) : null,
+      ]
+    )
+
+    const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [result.insertId])
+    res.status(201).json(rows[0])
+  } catch (err) {
+    next(err)
+  }
+})
+
+// PUT /api/admin/products/:id
+router.put('/products/:id', async (req, res, next) => {
+  const { id } = req.params
+  const {
+    name,
+    description,
+    category,
+    manufacturer,
+    style,
+    color,
+    unit_price,
+    pricing_unit,
+    dimensions,
+    coverage_per_box,
+  } = req.body
+
+  try {
+    await pool.execute(
+      `UPDATE Product SET 
+        name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
+        color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
+       WHERE product_id = ?`,
+      [
+        name,
+        description || null,
+        category,
+        manufacturer,
+        style,
+        color,
+        unit_price,
+        pricing_unit || 'sq ft',
+        dimensions || null,
+        coverage_per_box ? Number(coverage_per_box) : null,
+        id,
+      ]
+    )
+
+    const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [id])
+    res.json(rows[0])
+  } catch (err) {
+    next(err)
+  }
+})
+
+// DELETE /api/admin/products/:id
+router.delete('/products/:id', async (req, res, next) => {
+  try {
+    await pool.execute('DELETE FROM Product WHERE product_id = ?', [req.params.id])
+    res.json({ message: 'Product deleted' })
+  } catch (err) {
+    next(err)
+  }
+})
+
 export default router

@@ -1,9 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import api from '../api/client'
 import HeroIllustration from '../components/HeroIllustration'
-import MaterialSwatch from '../components/MaterialSwatch'
 import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
-import { materials } from '../data/materials'
 
 const steps = [
   { title: 'Register', body: 'Create your client account in a minute.' },
@@ -15,6 +15,19 @@ const steps = [
 const price = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 function Home() {
+  // Products Anna added on the admin Products page, loaded from the database.
+  const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    api
+      .get('/products')
+      .then(({ data }) => setProducts(data))
+      .catch(() => setError(true))
+      .finally(() => setLoading(false))
+  }, [])
+
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
@@ -56,25 +69,38 @@ function Home() {
           <div className="mx-auto max-w-5xl px-4 sm:px-6">
             <h2 className="font-serif text-3xl font-medium tracking-tight">Materials we install</h2>
             <p className="mt-2 text-sm text-muted">
-              Typical starting prices. Your quote includes exact products and quantities.
+              Material prices before installation. Your quote includes exact products and quantities.
             </p>
-            <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {materials.map((material) => (
-                <li key={material.id} className="overflow-hidden rounded-md border border-line bg-white">
-                  <div className="aspect-square">
-                    <MaterialSwatch texture={material.texture} seed={material.id} label={material.name} />
-                  </div>
-                  <div className="p-4 sm:p-5">
-                    <h3 className="font-serif text-lg font-medium">{material.name}</h3>
-                    <p className="mt-2 text-xs text-muted">
-                      from{' '}
-                      <span className="text-xl font-semibold text-ink">{price.format(material.pricePerSqFt)}</span> / sq
-                      ft
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+
+            {loading ? (
+              <p className="mt-10 text-sm text-muted">Loading materials...</p>
+            ) : error ? (
+              <p className="mt-10 text-sm text-muted">We couldn't load our materials right now. Please try again later.</p>
+            ) : products.length === 0 ? (
+              <p className="mt-10 text-sm text-muted">Our catalog is being updated. Check back soon.</p>
+            ) : (
+              <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {products.map((product) => (
+                  <li key={product.product_id} className="overflow-hidden rounded-md border border-line bg-white">
+                    <div className="aspect-square bg-cream">
+                      {product.image_url ? (
+                        <img src={product.image_url} alt={product.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-muted">Photo coming soon</div>
+                      )}
+                    </div>
+                    <div className="p-4 sm:p-5">
+                      <p className="text-[11px] font-semibold tracking-wider text-copper uppercase">{product.category}</p>
+                      <h3 className="mt-1 font-serif text-lg font-medium">{product.name}</h3>
+                      <p className="mt-2 text-xs text-muted">
+                        <span className="text-xl font-semibold text-ink">{price.format(product.unit_price)}</span> /{' '}
+                        {product.pricing_unit}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
 

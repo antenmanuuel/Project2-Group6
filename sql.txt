@@ -172,3 +172,14 @@ WHERE product_id = ?;
 -- 5.5 Remove a product
 --     Implemented by: Akriti Mahto
 DELETE FROM Product WHERE product_id = ?;
+
+
+============================================================
+6. HOME PAGE - MATERIALS   (server/src/routes/api.js)
+============================================================
+
+-- 6.1 Products shown in "Materials we install" (public, no login)
+--     Implemented by: Anten Manuuel
+SELECT product_id, name, category, unit_price, pricing_unit, image_url
+FROM Product
+ORDER BY category ASC, unit_price ASC;

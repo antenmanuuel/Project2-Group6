@@ -119,108 +119,131 @@ router.delete('/clients/:id', async (req, res) => {
 })
 
 
-router.get('/products', async (req, res, next) => {
-  try {
-    const [rows] = await pool.execute('SELECT * FROM Product ORDER BY product_id ASC')
-    res.json(rows)
-  } catch (err) {
-    next(err)
+const PRICING_UNITS = ['sq ft', 'box', 'piece', 'roll']
+const MAX_PRICE = 99999999.99 // largest value DECIMAL(10,2) can hold
+
+// Checks a product from the Add/Edit form. Returns { errors, product }:
+// errors maps field name -> message (empty when valid), product holds the cleaned values to save.
+function validateProduct(body = {}) {
+  const text = (value) => (typeof value === 'string' ? value.trim() : '')
+  const errors = {}
+
+  // Required text fields and the longest value each database column holds.
+  const required = [
+    ['name', 'Name', 100],
+    ['category', 'Category', 50],
+    ['manufacturer', 'Manufacturer', 100],
+    ['style', 'Material / style', 100],
+    ['color', 'Color', 50],
+  ]
+  for (const [field, label, max] of required) {
+    const value = text(body[field])
+    if (!value) errors[field] = `${label} is required.`
+    else if (value.length > max) errors[field] = `${label} must be ${max} characters or fewer.`
   }
+
+  const dimensions = text(body.dimensions)
+  if (dimensions.length > 50) errors.dimensions = 'Dimensions must be 50 characters or fewer.'
+
+  const price = Number(body.unit_price)
+  if (body.unit_price === '' || body.unit_price == null || !Number.isFinite(price)) {
+    errors.unit_price = 'Unit price is required.'
+  } else if (price < 0) {
+    errors.unit_price = "Unit price can't be negative."
+  } else if (price > MAX_PRICE) {
+    errors.unit_price = 'Unit price is too large.'
+  }
+
+  const pricingUnit = text(body.pricing_unit) || 'sq ft'
+  if (!PRICING_UNITS.includes(pricingUnit)) errors.pricing_unit = 'Choose a valid pricing unit.'
+
+  let coverage = null
+  if (body.coverage_per_box !== '' && body.coverage_per_box != null) {
+    coverage = Number(body.coverage_per_box)
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99) {
+      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99.'
+    }
+  }
+
+  const product = {
+    name: text(body.name),
+    description: text(body.description) || null,
+    category: text(body.category),
+    manufacturer: text(body.manufacturer),
+    style: text(body.style),
+    color: text(body.color),
+    unit_price: price,
+    pricing_unit: pricingUnit,
+    dimensions: dimensions || null,
+    coverage_per_box: coverage,
+  }
+  return { errors, product }
+}
+
+// Sends 400 with the field errors when the form has problems. Returns true if it did.
+function rejectInvalid(res, errors) {
+  if (Object.keys(errors).length === 0) return false
+  res.status(400).json({ error: Object.values(errors)[0], fields: errors })
+  return true
+}
+
+const productValues = (p) => [
+  p.name,
+  p.description,
+  p.category,
+  p.manufacturer,
+  p.style,
+  p.color,
+  p.unit_price,
+  p.pricing_unit,
+  p.dimensions,
+  p.coverage_per_box,
+]
+
+// GET /api/admin/products — the whole catalog.
+router.get('/products', async (req, res) => {
+  const [rows] = await pool.execute('SELECT * FROM Product ORDER BY product_id ASC')
+  res.json(rows)
 })
 
-// POST /api/admin/products
-router.post('/products', async (req, res, next) => {
-  const {
-    name,
-    description,
-    category,
-    manufacturer,
-    style,
-    color,
-    unit_price,
-    pricing_unit,
-    dimensions,
-    coverage_per_box,
-  } = req.body
+// POST /api/admin/products — add a product.
+router.post('/products', async (req, res) => {
+  const { errors, product } = validateProduct(req.body)
+  if (rejectInvalid(res, errors)) return
 
-  try {
-    const [result] = await pool.execute(
-      `INSERT INTO Product 
-        (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        name,
-        description || null,
-        category,
-        manufacturer,
-        style,
-        color,
-        unit_price,
-        pricing_unit || 'sq ft',
-        dimensions || null,
-        coverage_per_box ? Number(coverage_per_box) : null,
-      ]
-    )
-
-    const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [result.insertId])
-    res.status(201).json(rows[0])
-  } catch (err) {
-    next(err)
-  }
+  const [result] = await pool.execute(
+    `INSERT INTO Product
+      (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    productValues(product),
+  )
+  const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [result.insertId])
+  res.status(201).json(rows[0])
 })
 
-// PUT /api/admin/products/:id
-router.put('/products/:id', async (req, res, next) => {
-  const { id } = req.params
-  const {
-    name,
-    description,
-    category,
-    manufacturer,
-    style,
-    color,
-    unit_price,
-    pricing_unit,
-    dimensions,
-    coverage_per_box,
-  } = req.body
+// PUT /api/admin/products/:id — edit a product.
+router.put('/products/:id', async (req, res) => {
+  const { errors, product } = validateProduct(req.body)
+  if (rejectInvalid(res, errors)) return
 
-  try {
-    await pool.execute(
-      `UPDATE Product SET 
-        name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
-        color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
-       WHERE product_id = ?`,
-      [
-        name,
-        description || null,
-        category,
-        manufacturer,
-        style,
-        color,
-        unit_price,
-        pricing_unit || 'sq ft',
-        dimensions || null,
-        coverage_per_box ? Number(coverage_per_box) : null,
-        id,
-      ]
-    )
+  const [result] = await pool.execute(
+    `UPDATE Product SET
+      name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
+      color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
+     WHERE product_id = ?`,
+    [...productValues(product), req.params.id],
+  )
+  if (result.affectedRows === 0) return res.status(404).json({ error: 'Product not found.' })
 
-    const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [id])
-    res.json(rows[0])
-  } catch (err) {
-    next(err)
-  }
+  const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [req.params.id])
+  res.json(rows[0])
 })
 
-// DELETE /api/admin/products/:id
-router.delete('/products/:id', async (req, res, next) => {
-  try {
-    await pool.execute('DELETE FROM Product WHERE product_id = ?', [req.params.id])
-    res.json({ message: 'Product deleted' })
-  } catch (err) {
-    next(err)
-  }
+// DELETE /api/admin/products/:id — remove a product.
+router.delete('/products/:id', async (req, res) => {
+  const [result] = await pool.execute('DELETE FROM Product WHERE product_id = ?', [req.params.id])
+  if (result.affectedRows === 0) return res.status(404).json({ error: 'Product not found.' })
+  res.status(204).end()
 })
 
 export default router

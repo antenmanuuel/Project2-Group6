@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import pool from '../db.js'
 import { requireAdmin, requireAuth } from '../auth.js'
+import { deleteProductImage, productImageUrl, uploadProductImage } from '../upload.js'
 
 const router = Router()
 
@@ -198,7 +199,13 @@ const productValues = (p) => [
   p.pricing_unit,
   p.dimensions,
   p.coverage_per_box,
+  p.image_url,
 ]
+
+const findProduct = async (id) => {
+  const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [id])
+  return rows[0]
+}
 
 // GET /api/admin/products — the whole catalog.
 router.get('/products', async (req, res) => {
@@ -206,43 +213,65 @@ router.get('/products', async (req, res) => {
   res.json(rows)
 })
 
-// POST /api/admin/products — add a product.
-router.post('/products', async (req, res) => {
+// POST /api/admin/products — add a product. The form is sent as multipart/form-data
+// so it can carry an optional "image" file.
+router.post('/products', uploadProductImage, async (req, res) => {
   const { errors, product } = validateProduct(req.body)
-  if (rejectInvalid(res, errors)) return
+  if (Object.keys(errors).length > 0) {
+    await deleteProductImage(req.file && productImageUrl(req.file)) // don't keep a photo for a product that wasn't saved
+    return rejectInvalid(res, errors)
+  }
+  product.image_url = req.file ? productImageUrl(req.file) : null
 
   const [result] = await pool.execute(
     `INSERT INTO Product
-      (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box, image_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     productValues(product),
   )
-  const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [result.insertId])
-  res.status(201).json(rows[0])
+  res.status(201).json(await findProduct(result.insertId))
 })
 
-// PUT /api/admin/products/:id — edit a product.
-router.put('/products/:id', async (req, res) => {
-  const { errors, product } = validateProduct(req.body)
-  if (rejectInvalid(res, errors)) return
+// PUT /api/admin/products/:id — edit a product. A new "image" file replaces the old photo;
+// remove_image = "true" clears it; otherwise the current photo stays.
+router.put('/products/:id', uploadProductImage, async (req, res) => {
+  const newImage = req.file ? productImageUrl(req.file) : null
+  const existing = await findProduct(req.params.id)
+  if (!existing) {
+    await deleteProductImage(newImage)
+    return res.status(404).json({ error: 'Product not found.' })
+  }
 
-  const [result] = await pool.execute(
+  const { errors, product } = validateProduct(req.body)
+  if (Object.keys(errors).length > 0) {
+    await deleteProductImage(newImage)
+    return rejectInvalid(res, errors)
+  }
+
+  if (newImage) product.image_url = newImage
+  else if (req.body.remove_image === 'true') product.image_url = null
+  else product.image_url = existing.image_url
+
+  await pool.execute(
     `UPDATE Product SET
       name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
-      color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
+      color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?, image_url = ?
      WHERE product_id = ?`,
     [...productValues(product), req.params.id],
   )
-  if (result.affectedRows === 0) return res.status(404).json({ error: 'Product not found.' })
+  // The old photo isn't used any more once it's replaced or removed.
+  if (existing.image_url !== product.image_url) await deleteProductImage(existing.image_url)
 
-  const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [req.params.id])
-  res.json(rows[0])
+  res.json(await findProduct(req.params.id))
 })
 
-// DELETE /api/admin/products/:id — remove a product.
+// DELETE /api/admin/products/:id — remove a product and its photo.
 router.delete('/products/:id', async (req, res) => {
-  const [result] = await pool.execute('DELETE FROM Product WHERE product_id = ?', [req.params.id])
-  if (result.affectedRows === 0) return res.status(404).json({ error: 'Product not found.' })
+  const existing = await findProduct(req.params.id)
+  if (!existing) return res.status(404).json({ error: 'Product not found.' })
+
+  await pool.execute('DELETE FROM Product WHERE product_id = ?', [req.params.id])
+  await deleteProductImage(existing.image_url)
   res.status(204).end()
 })
 

@@ -10,7 +10,7 @@ import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import Register from './pages/Register'
 
-const adminSections = ['Requests', 'Quotes', 'Orders', 'Bills', 'Products', 'Reports']
+const adminSections = ['Requests', 'Quotes', 'Orders', 'Bills', 'Reports']
 
 function App() {
   return (

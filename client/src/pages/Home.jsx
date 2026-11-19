@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import api from '../api/client'
-import HeroIllustration from '../components/HeroIllustration'
+import heroImage from '../assets/hero-living-room.jpg'
 import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
 
@@ -60,7 +60,11 @@ function Home() {
             </div>
           </div>
           <div className="aspect-4/3 overflow-hidden rounded-lg shadow-xl shadow-espresso/15">
-            <HeroIllustration />
+            <img
+              src={heroImage}
+              alt="Sunlit living room with wide oak plank flooring"
+              className="h-full w-full object-cover"
+            />
           </div>
         </section>
 

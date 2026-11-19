@@ -35,7 +35,26 @@ CREATE TABLE IF NOT EXISTS Client (
   CONSTRAINT uq_client_email UNIQUE (email)
 );
 
--- 1.3 Create Anna's admin account, or reset it if it already exists
+-- 1.3 Create the Product table   (server/sql/schema.sql)
+--     Implemented by: Akriti Mahto
+CREATE TABLE IF NOT EXISTS Product (
+  product_id       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name             VARCHAR(100)  NOT NULL,
+  description      TEXT          NULL,
+  category         VARCHAR(50)   NOT NULL,
+  manufacturer     VARCHAR(100)  NOT NULL,
+  style            VARCHAR(100)  NOT NULL,
+  color            VARCHAR(50)   NOT NULL,
+  unit_price       DECIMAL(10,2) NOT NULL,
+  pricing_unit     VARCHAR(20)   NOT NULL DEFAULT 'sq ft',
+  dimensions       VARCHAR(50)   NULL,
+  coverage_per_box DECIMAL(8,2)  NULL,
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT chk_product_price CHECK (unit_price >= 0)
+);
+
+-- 1.4 Create Anna's admin account, or reset it if it already exists
 --     Implemented by: Anten Manuuel
 INSERT INTO Client (first_name, last_name, email, password_hash, role, status)
 VALUES (?, ?, ?, ?, 'admin', 'active') AS new_admin
@@ -122,3 +141,33 @@ WHERE client_id = ? AND role = 'client';
 --     Implemented by: Anten Manuuel
 DELETE FROM Client
 WHERE client_id = ? AND role = 'client';
+
+
+============================================================
+5. ADMIN DASHBOARD - PRODUCTS   (server/src/routes/admin.js)
+============================================================
+
+-- 5.1 List all products in the catalog
+--     Implemented by: Akriti Mahto
+SELECT * FROM Product ORDER BY product_id ASC;
+
+-- 5.2 Add a product
+--     Implemented by: Akriti Mahto
+INSERT INTO Product
+  (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- 5.3 Get one product (returned after adding or editing it)
+--     Implemented by: Akriti Mahto
+SELECT * FROM Product WHERE product_id = ?;
+
+-- 5.4 Edit a product
+--     Implemented by: Akriti Mahto
+UPDATE Product SET
+  name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
+  color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
+WHERE product_id = ?;
+
+-- 5.5 Remove a product
+--     Implemented by: Akriti Mahto
+DELETE FROM Product WHERE product_id = ?;

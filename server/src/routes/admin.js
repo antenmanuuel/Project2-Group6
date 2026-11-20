@@ -146,8 +146,9 @@ function validateProduct(body = {}) {
   const dimensions = text(body.dimensions)
   if (dimensions.length > 50) errors.dimensions = 'Dimensions must be 50 characters or fewer.'
 
-  const price = Number(body.unit_price)
-  if (body.unit_price === '' || body.unit_price == null || !Number.isFinite(price)) {
+  const priceText = String(body.unit_price ?? '').trim()
+  const price = Number(priceText)
+  if (priceText === '' || !Number.isFinite(price)) {
     errors.unit_price = 'Unit price is required.'
   } else if (price < 0) {
     errors.unit_price = "Unit price can't be negative."

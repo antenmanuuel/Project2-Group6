@@ -142,6 +142,12 @@ export default function Products() {
     setImageError('')
   }
 
+  // Shows a new preview and frees the memory of the previous local file preview.
+  function replacePreview(url) {
+    if (imagePreview.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
+    setImagePreview(url)
+  }
+
   function handleImageChange(e) {
     const file = e.target.files[0]
     e.target.value = '' // lets Anna pick the same file again after removing it
@@ -152,12 +158,12 @@ export default function Products() {
     setServerErrors({ ...serverErrors, image: undefined })
     if (problem) return
     setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
+    replacePreview(URL.createObjectURL(file))
   }
 
   function handleRemoveImage() {
     setImageFile(null)
-    setImagePreview('')
+    replacePreview('')
     setImageError('')
   }
 
@@ -175,7 +181,7 @@ export default function Products() {
     setEditingId(null)
     setForm(EMPTY_FORM)
     resetFormState()
-    setImagePreview('')
+    replacePreview('')
     setModalOpen(true)
   }
 
@@ -195,7 +201,7 @@ export default function Products() {
       description: product.description || '',
     })
     resetFormState()
-    setImagePreview(product.image_url || '')
+    replacePreview(product.image_url || '')
     setModalOpen(true)
   }
 
@@ -204,7 +210,8 @@ export default function Products() {
     e.preventDefault()
     setFormError('')
     setTouched(allTouched)
-    if (Object.keys(clientErrors).length > 0 || imageError) return
+    // A rejected photo is never kept, so it doesn't block saving.
+    if (Object.keys(clientErrors).length > 0) return
 
     setSaving(true)
 
@@ -403,7 +410,8 @@ export default function Products() {
               <div className="grid grid-cols-2 gap-3">
                 <Field name="category" label="Category / Type *">
                   <select {...fieldProps('category')}>
-                    {CATEGORIES.map((category) => (
+                    {/* Also list the product's current category if it isn't one of the standard ones. */}
+                    {(CATEGORIES.includes(form.category) ? CATEGORIES : [form.category, ...CATEGORIES]).map((category) => (
                       <option key={category} value={category}>
                         {category}
                       </option>

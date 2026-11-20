@@ -15,9 +15,14 @@ function Clients() {
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    api.get('/admin/clients').then(({ data }) => setClients(data.clients))
+    api
+      .get('/admin/clients')
+      .then(({ data }) => setClients(data.clients))
+      .catch(() => setError('Could not load clients. Please refresh the page.'))
+      .finally(() => setLoading(false))
   }, [])
 
   // Approve, Disable and Re-enable all just change the status.
@@ -164,7 +169,7 @@ function Clients() {
             {shown.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-muted">
-                  {query ? 'No clients match your search.' : 'No clients here yet.'}
+                  {loading ? 'Loading clients...' : query ? 'No clients match your search.' : 'No clients here yet.'}
                 </td>
               </tr>
             )}

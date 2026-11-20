@@ -26,7 +26,10 @@ function ClientDetail() {
     api
       .get(`/admin/clients/${id}`)
       .then(({ data }) => setClient(data.client))
-      .catch(() => setNotFound(true))
+      .catch((err) => {
+        if (err.response?.status === 404) setNotFound(true)
+        else setError('Could not load this client. Please refresh the page.')
+      })
   }, [id])
 
   async function setStatus(status) {
@@ -65,7 +68,18 @@ function ClientDetail() {
       </>
     )
   }
-  if (!client) return backLink
+  if (!client) {
+    return (
+      <>
+        {backLink}
+        {error && (
+          <p role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+      </>
+    )
+  }
 
   const badge = statusBadge[client.status]
 

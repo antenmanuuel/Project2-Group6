@@ -7,10 +7,22 @@ const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
 function Overview() {
   // Everything on this page comes from the database (GET /api/admin/overview).
   const [overview, setOverview] = useState(null)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
-    api.get('/admin/overview').then(({ data }) => setOverview(data))
+    api
+      .get('/admin/overview')
+      .then(({ data }) => setOverview(data))
+      .catch(() => setError(true))
   }, [])
+
+  if (error) {
+    return (
+      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        Could not load the dashboard. Please refresh the page.
+      </p>
+    )
+  }
 
   const stats = overview?.stats
   const cards = [
@@ -21,6 +33,7 @@ function Overview() {
   ]
 
   const attention = (overview?.pendingSignups ?? []).map((client) => ({
+    id: `signup-${client.id}`,
     kind: 'Sign-up',
     text: `${client.fullName} signed up and is waiting for approval`,
     to: '/admin/clients',
@@ -46,7 +59,7 @@ function Overview() {
       <ul className="mt-4 rounded-lg border border-line bg-cream px-4 py-2 sm:px-6">
         {attention.map((item) => (
           <li
-            key={item.text}
+            key={item.id}
             className="flex flex-col gap-1 border-b border-line py-4 last:border-b-0 sm:flex-row sm:items-baseline sm:gap-0"
           >
             <span className="text-xs font-semibold tracking-wide text-copper uppercase sm:w-40 sm:shrink-0 sm:pl-2 sm:text-sm">

@@ -9,7 +9,7 @@ const pool = mysql.createPool({
   port: Number(process.env.DB_PORT) || 3306,
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME,
+  database: process.env.DB_NAME || 'anna_flooring_db', // same default as scripts/setup-db.js
   waitForConnections: true,
   connectionLimit: 10,
 })

@@ -25,6 +25,9 @@ const PRICING_UNITS = [
   { value: 'roll', label: 'per roll' },
 ]
 
+// A plain number with at most 2 decimal places, e.g. 7, 7.5 or 7.50.
+const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
+
 // Same rules as the server (server/src/routes/admin.js), checked live as Anna types.
 function validate(form) {
   const errors = {}
@@ -43,14 +46,16 @@ function validate(form) {
   const price = Number(form.unit_price)
   if (String(form.unit_price).trim() === '' || !Number.isFinite(price)) errors.unit_price = 'Unit price is required.'
   else if (price < 0) errors.unit_price = "Unit price can't be negative."
+  else if (!MONEY_PATTERN.test(String(form.unit_price).trim()))
+    errors.unit_price = 'Enter a price like 7.50 (up to 2 decimal places).'
   else if (price > 99999999.99) errors.unit_price = 'Unit price is too large.'
 
   if (form.dimensions.trim().length > 50) errors.dimensions = 'Dimensions must be 50 characters or fewer.'
 
   if (String(form.coverage_per_box).trim() !== '') {
     const coverage = Number(form.coverage_per_box)
-    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99) {
-      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99.'
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99 || !MONEY_PATTERN.test(String(form.coverage_per_box).trim())) {
+      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99, with up to 2 decimal places.'
     }
   }
   return errors

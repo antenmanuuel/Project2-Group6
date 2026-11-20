@@ -122,6 +122,8 @@ router.delete('/clients/:id', async (req, res) => {
 
 const PRICING_UNITS = ['sq ft', 'box', 'piece', 'roll']
 const MAX_PRICE = 99999999.99 // largest value DECIMAL(10,2) can hold
+// A plain number with at most 2 decimal places, e.g. 7, 7.5 or 7.50 (so nothing gets rounded when saved).
+const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
 
 // Checks a product from the Add/Edit form. Returns { errors, product }:
 // errors maps field name -> message (empty when valid), product holds the cleaned values to save.
@@ -152,6 +154,8 @@ function validateProduct(body = {}) {
     errors.unit_price = 'Unit price is required.'
   } else if (price < 0) {
     errors.unit_price = "Unit price can't be negative."
+  } else if (!MONEY_PATTERN.test(priceText)) {
+    errors.unit_price = 'Enter a price like 7.50 (up to 2 decimal places).'
   } else if (price > MAX_PRICE) {
     errors.unit_price = 'Unit price is too large.'
   }
@@ -162,8 +166,8 @@ function validateProduct(body = {}) {
   let coverage = null
   if (body.coverage_per_box !== '' && body.coverage_per_box != null) {
     coverage = Number(body.coverage_per_box)
-    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99) {
-      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99.'
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99 || !MONEY_PATTERN.test(String(body.coverage_per_box).trim())) {
+      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99, with up to 2 decimal places.'
     }
   }
 

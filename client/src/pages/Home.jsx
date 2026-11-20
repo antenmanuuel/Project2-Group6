@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import api from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import heroImage from '../assets/hero-living-room.jpg'
 import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
@@ -13,8 +14,10 @@ const steps = [
 ]
 
 const price = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+const mainButton = 'rounded-md bg-espresso px-5 py-3 text-sm font-medium text-white hover:bg-espresso-dark'
 
 function Home() {
+  const { client, loading: authLoading } = useAuth()
   // Products Anna added on the admin Products page, loaded from the database.
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
@@ -45,12 +48,17 @@ function Home() {
               and get a clear, itemized quote.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                to="/register"
-                className="rounded-md bg-espresso px-5 py-3 text-sm font-medium text-white hover:bg-espresso-dark"
-              >
-                Register to request a quote
-              </Link>
+              {/* Visitors are asked to register; Anna gets a link to her dashboard. */}
+              {!authLoading && !client && (
+                <Link to="/register" className={mainButton}>
+                  Register to request a quote
+                </Link>
+              )}
+              {client?.role === 'admin' && (
+                <Link to="/admin" className={mainButton}>
+                  Go to dashboard
+                </Link>
+              )}
               <a
                 href="#materials"
                 className="rounded-md border border-line bg-white px-5 py-3 text-sm font-medium hover:border-ink/30"
@@ -108,19 +116,21 @@ function Home() {
           </div>
         </section>
 
-        {/* How it works */}
-        <section className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
-          <h2 className="font-serif text-3xl font-medium tracking-tight">How it works</h2>
-          <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((step, i) => (
-              <li key={step.title} className="border-t border-copper/60 pt-5">
-                <span className="font-serif text-3xl text-copper">{String(i + 1).padStart(2, '0')}</span>
-                <h3 className="mt-3 font-semibold">{step.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
+        {/* How it works: steps for clients, so Anna doesn't see it. */}
+        {client?.role !== 'admin' && (
+          <section className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
+            <h2 className="font-serif text-3xl font-medium tracking-tight">How it works</h2>
+            <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              {steps.map((step, i) => (
+                <li key={step.title} className="border-t border-copper/60 pt-5">
+                  <span className="font-serif text-3xl text-copper">{String(i + 1).padStart(2, '0')}</span>
+                  <h3 className="mt-3 font-semibold">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </main>
 
       <SiteFooter />

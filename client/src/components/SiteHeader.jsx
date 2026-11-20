@@ -1,8 +1,9 @@
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 
-const plainLink = 'rounded-md px-3 py-2 font-medium hover:text-copper'
-const buttonLink = 'rounded-md bg-espresso px-4 py-2 font-medium text-white hover:bg-espresso-dark'
+// whitespace-nowrap keeps "Log in" on one line on narrow phones.
+const plainLink = 'rounded-md px-3 py-2 font-medium whitespace-nowrap hover:text-copper'
+const buttonLink = 'rounded-md bg-espresso px-4 py-2 font-medium whitespace-nowrap text-white hover:bg-espresso-dark'
 
 function SiteHeader() {
   const { pathname } = useLocation()

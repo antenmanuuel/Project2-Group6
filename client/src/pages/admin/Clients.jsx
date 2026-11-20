@@ -92,16 +92,13 @@ function Clients() {
       )}
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-line bg-cream">
-        <table className="w-full min-w-[56rem] text-left">
+        <table className="w-full text-left">
           <thead className="border-b border-line bg-sand/60 text-xs tracking-wide text-muted uppercase">
             <tr>
               <th className="px-4 py-3 font-medium">Client</th>
               <th className="px-4 py-3 font-medium">Contact</th>
               <th className="px-4 py-3 font-medium">Registered</th>
-              {/* Requests, orders and bills are 0 until those tables exist. */}
-              <th className="px-4 py-3 font-medium">Requests</th>
-              <th className="px-4 py-3 font-medium">Orders</th>
-              <th className="px-4 py-3 font-medium">Bills</th>
+              {/* Add Requests, Orders and Bills count columns here once those tables exist. */}
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3" />
             </tr>
@@ -112,7 +109,7 @@ function Clients() {
                 <td className="px-4 py-4">
                   <Link
                     to={`/admin/clients/${client.id}`}
-                    className="whitespace-nowrap underline-offset-4 hover:text-copper hover:underline"
+                    className="underline-offset-4 hover:text-copper hover:underline"
                   >
                     {client.fullName}
                   </Link>
@@ -125,9 +122,6 @@ function Clients() {
                   </p>
                 </td>
                 <td className="px-4 py-4 whitespace-nowrap">{formatDate(client.createdAt)}</td>
-                <td className="px-4 py-4">0</td>
-                <td className="px-4 py-4">0</td>
-                <td className="px-4 py-4">0</td>
                 <td className="px-4 py-4">
                   <span
                     className={`rounded-full px-3 py-1 text-sm whitespace-nowrap ${statusBadge[client.status].className}`}
@@ -168,7 +162,7 @@ function Clients() {
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                <td colSpan={5} className="px-4 py-10 text-center text-muted">
                   {loading ? 'Loading clients...' : query ? 'No clients match your search.' : 'No clients here yet.'}
                 </td>
               </tr>

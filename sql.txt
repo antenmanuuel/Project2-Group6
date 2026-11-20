@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS Product (
   pricing_unit     VARCHAR(20)   NOT NULL DEFAULT 'sq ft',
   dimensions       VARCHAR(50)   NULL,
   coverage_per_box DECIMAL(8,2)  NULL,
+  image_url        VARCHAR(255)  NULL,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT chk_product_price CHECK (unit_price >= 0)
@@ -154,10 +155,10 @@ SELECT * FROM Product ORDER BY product_id ASC;
 -- 5.2 Add a product
 --     Implemented by: Akriti Mahto
 INSERT INTO Product
-  (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box, image_url)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- 5.3 Get one product (returned after adding or editing it)
+-- 5.3 Get one product (before editing or removing it, and returned after adding or editing it)
 --     Implemented by: Akriti Mahto
 SELECT * FROM Product WHERE product_id = ?;
 
@@ -165,9 +166,20 @@ SELECT * FROM Product WHERE product_id = ?;
 --     Implemented by: Akriti Mahto
 UPDATE Product SET
   name = ?, description = ?, category = ?, manufacturer = ?, style = ?,
-  color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?
+  color = ?, unit_price = ?, pricing_unit = ?, dimensions = ?, coverage_per_box = ?, image_url = ?
 WHERE product_id = ?;
 
 -- 5.5 Remove a product
 --     Implemented by: Akriti Mahto
 DELETE FROM Product WHERE product_id = ?;
+
+
+============================================================
+6. HOME PAGE - MATERIALS   (server/src/routes/api.js)
+============================================================
+
+-- 6.1 Products shown in "Materials we install" (public, no login)
+--     Implemented by: Anten Manuuel
+SELECT product_id, name, category, unit_price, pricing_unit, image_url
+FROM Product
+ORDER BY category ASC, unit_price ASC;

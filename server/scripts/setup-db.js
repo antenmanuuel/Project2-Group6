@@ -8,6 +8,7 @@
 //
 // Safe to run as many times as you like; it never deletes existing data.
 
+import 'dotenv/config'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'

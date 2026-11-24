@@ -154,6 +154,17 @@ SELECT * FROM Product ORDER BY product_id ASC;
 
 -- 5.2 Add a product
 --     Implemented by: Akriti Mahto
+
+INSERT INTO products 
+(product_name, description, flooring_type, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box) 
+VALUES
+('Solproduct_id oak hardwood', 'Classic solproduct_id oak, refinishable.', 'Hardwood', 'Bruce', 'Plank 3¼"', 'Natural', 7.50, 'sq ft', '3¼" × random length', 22.0),
+('Luxury vinyl plank', '100% waterproof, great for kitchens and basements.', 'Vinyl plank', 'COREtec', 'Waterproof plank', 'Driftwood grey', 4.25, 'sq ft', '7" × 48"', 23.6),
+('Porcelain tile 12" × 24"', NULL, 'Porcelain tile', 'Daltile', 'Matte', 'Warm white', 3.95, 'sq ft', '12" × 24"', 15.5),
+('Laminate', NULL, 'Laminate', 'Pergo', 'Wood look', 'Honey oak', 2.49, 'sq ft', '7.5" × 47"', 19.6),
+('Carpet', 'Includes pad.', 'Carpet', 'Shaw', 'Plush', 'Beige', 3.25, 'sq ft', '12'' roll', NULL),
+('Ceramic tile 12" × 12"', NULL, 'Ceramic tile', 'MSI', 'Glazed', 'Slate', 2.75, 'sq ft', '12" × 12"', 11.0),
+('Engineered wood', NULL, 'Engineered wood', 'Shaw', 'Wproduct_ide plank', 'Walnut', 5.80, 'sq ft', '7½" × 75"', 20.0);
 INSERT INTO Product
   (name, description, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box, image_url)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

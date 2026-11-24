@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser'
 import apiRouter from './routes/api.js'
 import adminRouter from './routes/admin.js'
 import authRouter from './routes/auth.js'
+import clientRouter from './routes/client.js'
 import { UPLOADS_DIR } from './upload.js'
 
 const app = express()
@@ -20,6 +21,9 @@ app.use('/api/uploads', express.static(UPLOADS_DIR))
 app.use('/api', apiRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
+app.use('/api/client', clientRouter)
+app.use('/api', apiRouter)
+// app.use('/api/client/requests',clientRouter)
 
 // Fallback 404 for unknown API routes
 app.use('/api', (req, res) => {

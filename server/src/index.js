@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser'
 import apiRouter from './routes/api.js'
 import adminRouter from './routes/admin.js'
 import authRouter from './routes/auth.js'
+import clientRouter from './routes/client.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 5050
@@ -12,9 +13,11 @@ app.use(cors({origin: 'http://localhost:5173',credentials: true}))
 app.use(express.json())
 app.use(cookieParser())
 
-app.use('/api', apiRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
+app.use('/api/client', clientRouter)
+app.use('/api', apiRouter)
+// app.use('/api/client/requests',clientRouter)
 
 // Fallback 404 for unknown API routes
 app.use('/api', (req, res) => {

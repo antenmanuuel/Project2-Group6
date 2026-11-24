@@ -42,3 +42,60 @@ CREATE TABLE IF NOT EXISTS Product (
   updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT chk_product_price CHECK (unit_price >= 0)
 );
+
+-- Client quote requests / projects
+CREATE TABLE IF NOT EXISTS QuoteRequest (
+  quote_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  client_id         INT UNSIGNED NOT NULL,
+  service_address   VARCHAR(255) NOT NULL,
+  preferred_date    DATE NULL,
+  budget            DECIMAL(10, 2) NULL,
+  status            ENUM('pending_review', 'quote_ready', 'accepted', 'completed', 'declined') NOT NULL DEFAULT 'pending_review',
+  quoted_amount     DECIMAL(10, 2) NULL,
+  admin_notes       TEXT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_quote_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+);
+
+-- Rooms included in a quote request
+CREATE TABLE IF NOT EXISTS QuoteRoom (
+  room_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  room_name         VARCHAR(100) NOT NULL,
+  product_id        INT UNSIGNED NULL,
+  flooring_label    VARCHAR(120) NOT NULL,
+  length_ft         DECIMAL(8, 2) NULL,
+  width_ft          DECIMAL(8, 2) NULL,
+  total_area        DECIMAL(10, 2) NOT NULL,
+  current_flooring  VARCHAR(100) NULL,
+  pattern           VARCHAR(50) NOT NULL DEFAULT 'Straight',
+  notes             TEXT NULL,
+  CONSTRAINT fk_room_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_room_product FOREIGN KEY (product_id) REFERENCES Product(product_id) ON DELETE SET NULL
+);
+
+-- Installation orders created once a quote is accepted
+CREATE TABLE IF NOT EXISTS InstallOrder (
+  order_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  client_id         INT UNSIGNED NOT NULL,
+  scheduled_date    DATE NULL,
+  status            ENUM('scheduled', 'in_progress', 'completed') NOT NULL DEFAULT 'scheduled',
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_order_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+);
+
+-- Client invoices / bills
+CREATE TABLE IF NOT EXISTS Bill (
+  bill_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  client_id         INT UNSIGNED NOT NULL,
+  amount            DECIMAL(10, 2) NOT NULL,
+  status            ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid',
+  paid_at           TIMESTAMP NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bill_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_bill_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+);

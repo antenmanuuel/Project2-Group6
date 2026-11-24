@@ -1,0 +1,184 @@
+.rq-page {
+  min-height: 100vh;
+  background-color: #fbf7f0;
+  color: #2b1d14;
+  padding: 2rem 1.5rem 4rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.rq-container {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.rq-back-link {
+  background: none;
+  border: none;
+  color: #462b1b;
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rq-back-link:hover {
+  text-decoration: underline;
+}
+
+.rq-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2.4rem;
+  font-weight: 500;
+  color: #24170f;
+  margin: 0 0 2rem;
+}
+
+.rq-section {
+  margin-bottom: 2.25rem;
+}
+
+.rq-section-heading {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: #24170f;
+  margin: 0 0 1.25rem;
+}
+
+.rq-field {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1.15rem;
+}
+
+.rq-field label {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #3d2b1f;
+  margin-bottom: 0.45rem;
+}
+
+.rq-field input,
+.rq-field select {
+  background-color: #fcfaf6;
+  border: 1px solid #e2d8ca;
+  border-radius: 8px;
+  padding: 0.72rem 0.9rem;
+  font-size: 0.95rem;
+  color: #24170f;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.rq-field input:focus,
+.rq-field select:focus {
+  border-color: #462b1b;
+}
+
+.rq-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.15rem;
+}
+
+.rq-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  gap: 1.15rem;
+}
+
+.rq-room-card {
+  position: relative;
+  border: 1px solid #e5dccf;
+  border-radius: 12px;
+  padding: 1.5rem 1.4rem 0.75rem;
+  margin-bottom: 1.25rem;
+  background-color: #fbf7f0;
+}
+
+.rq-room-badge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: -2.25rem;
+  margin-bottom: 1rem;
+}
+
+.rq-room-badge {
+  background-color: #fbf7f0;
+  padding: 0 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #2b1d14;
+}
+
+.rq-remove-room {
+  background: #fbf7f0;
+  border: none;
+  color: #9e3a2b;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0 0.4rem;
+}
+
+.rq-add-room-btn {
+  background: transparent;
+  border: 1px dashed #bfb2a0;
+  color: #462b1b;
+  border-radius: 8px;
+  padding: 0.65rem 1.1rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rq-add-room-btn:hover {
+  background-color: #f3ece0;
+}
+
+.rq-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.5rem;
+}
+
+.rq-submit-btn {
+  background-color: #462b1b;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.85rem 1.75rem;
+  font-size: 0.98rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rq-submit-btn:hover {
+  background-color: #352013;
+}
+
+.rq-error {
+  background-color: #fdecea;
+  color: #8a2318;
+  border: 1px solid #f5c6cb;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1.25rem;
+  font-size: 0.92rem;
+}
+
+.rq-photo-count {
+  color: #6c584c;
+  margin-top: 0.3rem;
+}
+
+@media (max-width: 680px) {
+  .rq-row-2,
+  .rq-row-3 {
+    grid-template-columns: 1fr;
+  }
+}

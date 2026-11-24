@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS Product (
   pricing_unit     VARCHAR(20)   NOT NULL DEFAULT 'sq ft',  -- sq ft, box, piece or roll
   dimensions       VARCHAR(50)   NULL,
   coverage_per_box DECIMAL(8,2)  NULL,      -- square feet one box covers
+  image_url        VARCHAR(255)  NULL,      -- photo path, e.g. /api/uploads/products/1716-123.jpg
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT chk_product_price CHECK (unit_price >= 0)

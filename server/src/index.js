@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -5,6 +6,7 @@ import apiRouter from './routes/api.js'
 import adminRouter from './routes/admin.js'
 import authRouter from './routes/auth.js'
 import clientRouter from './routes/client.js'
+import { UPLOADS_DIR } from './upload.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 5050
@@ -13,6 +15,10 @@ app.use(cors({origin: 'http://localhost:5173',credentials: true}))
 app.use(express.json())
 app.use(cookieParser())
 
+// Uploaded photos (product images), e.g. /api/uploads/products/1716-123.jpg
+app.use('/api/uploads', express.static(UPLOADS_DIR))
+
+app.use('/api', apiRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/client', clientRouter)

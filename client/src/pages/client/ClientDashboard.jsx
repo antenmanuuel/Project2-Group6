@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import api from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import MaterialSwatch from '../../components/MaterialSwatch'
-import { materials } from '../../data/materials'
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
@@ -15,11 +13,6 @@ const STATUS_META = {
   declined: { label: 'Declined', pill: 'bg-red-50 text-red-700' },
 }
 
-function getSwatchForMaterial(label = '') {
-  const lower = label.toLowerCase()
-  const match = materials.find((m) => lower.includes(m.name.toLowerCase()))
-  return match || materials[3] // defaults to Luxury vinyl plank swatch
-}
 
 function formatDate(value) {
   if (!value) return ''
@@ -192,17 +185,15 @@ function ClientDashboard() {
             ) : (
               <div className="mt-4 space-y-3">
                 {filteredProjects.map((proj) => {
-                  const swatch = getSwatchForMaterial(proj.material)
                   const badge = STATUS_META[proj.status] || STATUS_META.pending_review
                   return (
-                    <div
+                    <Link
                       key={proj.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-[#fffcf7] p-4"
+                      to={`/account/requests/${proj.code}`}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-[#fffcf7] p-4 transition hover:border-espresso/40"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg">
-                          <MaterialSwatch texture={swatch.texture} seed={proj.code} label={proj.material} />
-                        </div>
+                        <div className="h-14 w-14 shrink-0 rounded-lg bg-gradient-to-br from-amber-900 via-stone-700 to-stone-900" />
                         <div>
                           <p className="text-xs text-muted">
                             {proj.code} · {proj.material} ({proj.totalSqFt} sq ft)
@@ -220,7 +211,7 @@ function ClientDashboard() {
                         </span>
                         <span className="text-xs text-muted">{formatDate(proj.createdAt)}</span>
                       </div>
-                    </div>
+                    </Link>
                   )
                 })}
               </div>

@@ -17,8 +17,6 @@ app.use(cookieParser())
 
 // Uploaded photos (product images), e.g. /api/uploads/products/1716-123.jpg
 app.use('/api/uploads', express.static(UPLOADS_DIR))
-
-app.use('/api', apiRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/client', clientRouter)

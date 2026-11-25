@@ -714,10 +714,6 @@ router.get('/products', async (req, res) => {
   res.json(rows)
 })
 
-// POST /api/admin/products
-router.post('/products', async (req, res) => {
-// POST /api/admin/products — add a product. The form is sent as multipart/form-data
-// so it can carry an optional "image" file.
 router.post('/products', uploadProductImage, async (req, res) => {
   const { errors, product } = validateProduct(req.body)
   if (Object.keys(errors).length > 0) {
@@ -735,8 +731,6 @@ router.post('/products', uploadProductImage, async (req, res) => {
   res.status(201).json(await findProduct(result.insertId))
 })
 
-// PUT /api/admin/products/:id
-router.put('/products/:id', async (req, res) => {
 // PUT /api/admin/products/:id — edit a product. A new "image" file replaces the old photo;
 // remove_image = "true" clears it; otherwise the current photo stays.
 router.put('/products/:id', uploadProductImage, async (req, res) => {
@@ -770,7 +764,6 @@ router.put('/products/:id', uploadProductImage, async (req, res) => {
   res.json(await findProduct(req.params.id))
 })
 
-// DELETE /api/admin/products/:id
 // DELETE /api/admin/products/:id — remove a product and its photo.
 router.delete('/products/:id', async (req, res) => {
   const existing = await findProduct(req.params.id)

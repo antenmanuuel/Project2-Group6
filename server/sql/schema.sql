@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS InstallOrder (
   CONSTRAINT fk_order_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
 );
 
--- Client invoices / bills
+-- Client invoices / bill
 CREATE TABLE IF NOT EXISTS Bill (
   bill_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   quote_id          INT UNSIGNED NOT NULL,
@@ -99,4 +99,44 @@ CREATE TABLE IF NOT EXISTS Bill (
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_bill_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
   CONSTRAINT fk_bill_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS BillEvent (
+  event_id INT AUTO_INCREMENT PRIMARY KEY,
+  bill_id INT NOT NULL,
+  event_type ENUM('issued', 'revised', 'reply', 'disputed', 'paid') NOT NULL,
+  version_number INT NULL,
+  amount DECIMAL(10, 2) NULL,
+  actor_role ENUM('admin', 'client') NOT NULL,
+  actor_name VARCHAR(100) NULL,
+  note TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bill_event_bill
+    FOREIGN KEY (bill_id) REFERENCES Bill(bill_id)
+    ON DELETE CASCADE
+);
+
+
+
+-- Stores each quote version sent by Admin and each counterproposal/reply by Client
+CREATE TABLE IF NOT EXISTS QuoteVersion (
+  version_id        INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  version_number    INT UNSIGNED NOT NULL DEFAULT 1,
+  sender_role       ENUM('admin', 'client') NOT NULL,
+  sender_name       VARCHAR(100) NOT NULL,
+  note              TEXT NULL,
+  estimated_window  VARCHAR(100) NULL,
+  total_amount      DECIMAL(10, 2) NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_version_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE
+);
+
+-- Stores itemized line items for each admin quote version
+CREATE TABLE IF NOT EXISTS QuoteLineItem (
+  item_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  version_id        INT UNSIGNED NOT NULL,
+  description       VARCHAR(255) NOT NULL,
+  amount            DECIMAL(10, 2) NOT NULL,
+  CONSTRAINT fk_item_version FOREIGN KEY (version_id) REFERENCES QuoteVersion(version_id) ON DELETE CASCADE
 );

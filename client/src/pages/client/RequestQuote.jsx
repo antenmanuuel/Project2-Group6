@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './RequestQuote.css';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 
 const FLOORING_OPTIONS = [
   'Solid hardwood ($7.50 / sq ft)',
@@ -126,7 +127,12 @@ function RequestQuote({ user, onBack, onSubmitted }) {
     <div className="rq-page">
       <div className="rq-container">
         <button type="button" className="rq-back-link" onClick={onBack}>
+          <Link
+            to="/account"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink hover:text-copper"
+          >
           ← My dashboard
+          </Link>
         </button>
 
         <h1 className="rq-title">Request a quote</h1>

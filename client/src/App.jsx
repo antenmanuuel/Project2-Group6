@@ -17,7 +17,7 @@ import RequestQuote from './pages/client/RequestQuote'
 import RequestDetail from './pages/client/RequestDetail'
 import Bills from './pages/admin/Bills'
 
-const adminSections = ['Orders', 'Bills', 'Reports']
+const adminSections = ['Reports']
 
 function App() {
   return (

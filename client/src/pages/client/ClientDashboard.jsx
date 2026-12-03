@@ -2,8 +2,27 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import api from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import ActionDialog from '../../components/ActionDialog'
+import PayBillDialog from './PayBillDialog'
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+const BILL_STATUS = {
+  unpaid: { label: 'Unpaid', pill: 'bg-copper/15 text-copper' },
+  disputed: { label: 'Disputed', pill: 'bg-red-50 text-red-700' },
+  paid: { label: 'Paid', pill: 'bg-emerald-50 text-emerald-800' },
+}
+
+// One line of a bill's history, e.g. "Anna revised the bill to $4,500.00".
+function describeBillEvent(event) {
+  const amount = event.amount !== null ? money.format(event.amount) : ''
+  if (event.type === 'issued') return `Bill issued for ${amount}`
+  if (event.type === 'revised') return `Anna revised the bill to ${amount}`
+  if (event.type === 'reply') return event.by === 'admin' ? 'Anna replied' : 'You replied'
+  if (event.type === 'disputed') return 'You disputed this bill'
+  if (event.type === 'paid') return `You paid ${amount}`
+  return event.type
+}
 
 const STATUS_META = {
   pending_review: { label: 'Pending review', pill: 'bg-sand text-ink' },
@@ -11,6 +30,7 @@ const STATUS_META = {
   accepted: { label: 'Accepted', pill: 'bg-emerald-50 text-emerald-800' },
   completed: { label: 'Completed', pill: 'bg-emerald-50 text-emerald-800' },
   declined: { label: 'Declined', pill: 'bg-red-50 text-red-700' },
+  rejected: { label: 'Rejected by Anna', pill: 'bg-red-50 text-red-700' },
 }
 
 
@@ -27,11 +47,31 @@ function ClientDashboard() {
   const [dashboard, setDashboard] = useState(null)
   const [activeTab, setActiveTab] = useState('projects')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [billAction, setBillAction] = useState(null) // { bill, type: 'pay' | 'dispute' } while a dialog is open
+  const [billError, setBillError] = useState('')
+  const [billSaving, setBillSaving] = useState(false)
 
   useEffect(() => {
     if (!client || client.role !== 'client') return
     api.get('/client/dashboard').then(({ data }) => setDashboard(data))
   }, [client])
+
+  async function submitBillAction(note) {
+    const { bill, type } = billAction
+    setBillSaving(true)
+    setBillError('')
+    try {
+      await api.post(`/client/bills/${bill.id}/${type}`, { note })
+      setBillAction(null)
+      const { data } = await api.get('/client/dashboard')
+      setDashboard(data)
+    } catch (err) {
+      setBillError(err.response?.data?.error || 'Something went wrong. Please try again.')
+      setBillAction(null)
+    } finally {
+      setBillSaving(false)
+    }
+  }
 
   if (loading) return null
   if (!client) return <Navigate to="/login" replace state={{ from: location.pathname }} />
@@ -53,6 +93,7 @@ function ClientDashboard() {
   const bills = dashboard?.bills || []
 
   const attentionItems = projects.filter((p) => p.status === 'quote_ready')
+  const billsDue = bills.filter((b) => b.status === 'unpaid')
   const filteredProjects = projects.filter((p) => statusFilter === 'all' || p.status === statusFilter)
 
   return (
@@ -114,7 +155,7 @@ function ClientDashboard() {
         </section>
 
         {/* Needs Your Attention */}
-        {attentionItems.length > 0 && (
+        {(attentionItems.length > 0 || billsDue.length > 0) && (
           <section className="mt-10">
             <h2 className="font-serif text-2xl font-medium">Needs your attention</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -140,6 +181,21 @@ function ClientDashboard() {
                   </div>
                   <span className="text-sm text-muted">↗</span>
                 </Link>
+              ))}
+              {billsDue.map((bill) => (
+                <button
+                  key={`bill-${bill.id}`}
+                  type="button"
+                  onClick={() => setActiveTab('bills')}
+                  className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-white/80 p-4 text-left transition hover:border-espresso/40 hover:bg-white"
+                >
+                  <div>
+                    <div className="text-xs text-muted">Bill due · {bill.code}</div>
+                    <div className="mt-0.5 font-serif text-lg font-semibold text-ink">Project {bill.quoteCode}</div>
+                    <div className="mt-0.5 text-sm text-ink">{money.format(bill.amount)}</div>
+                  </div>
+                  <span className="text-sm text-muted">↓</span>
+                </button>
               ))}
             </div>
           </section>
@@ -262,43 +318,113 @@ function ClientDashboard() {
         {activeTab === 'bills' && (
           <section className="mt-6">
             <h2 className="font-serif text-2xl font-medium">Bills &amp; invoices</h2>
+            {billError && (
+              <p role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                {billError}
+              </p>
+            )}
             {bills.length === 0 ? (
               <div className="mt-4 rounded-xl border border-dashed border-line bg-[#fffcf7] p-8 text-center text-sm text-muted">
                 No bills issued yet.
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                {bills.map((bill) => (
-                  <div
-                    key={bill.id}
-                    className="flex items-center justify-between rounded-xl border border-line bg-[#fffcf7] p-4"
-                  >
-                    <div>
-                      <p className="text-xs text-muted">
-                        {bill.code} · Project {bill.quoteCode}
-                      </p>
-                      <p className="mt-0.5 font-semibold">{bill.room}</p>
-                      <p className="mt-0.5 text-sm text-muted">{money.format(bill.amount)}</p>
+                {bills.map((bill) => {
+                  const status = BILL_STATUS[bill.status] || BILL_STATUS.unpaid
+                  return (
+                    <div key={bill.id} className="rounded-xl border border-line bg-[#fffcf7] p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <p className="text-xs text-muted">
+                            {bill.code} · Project {bill.quoteCode}
+                          </p>
+                          <p className="mt-0.5 font-semibold">{bill.room}</p>
+                          <p className="mt-0.5 font-serif text-2xl font-medium">{money.format(bill.amount)}</p>
+                        </div>
+                        <div className="text-right">
+                          <span className={`rounded-full px-3 py-1 text-xs font-medium ${status.pill}`}>
+                            {status.label}
+                          </span>
+                          <p className="mt-1.5 text-xs text-muted">
+                            {bill.status === 'paid' && `Paid ${formatDate(bill.paidAt)}${bill.card ? ` · ${bill.card}` : ''}`}
+                            {bill.status === 'unpaid' && 'Due now'}
+                            {bill.status === 'disputed' && 'Waiting for Anna to respond'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {bill.history.length > 0 && (
+                        <ul className="mt-4 space-y-1.5 border-l-2 border-line pl-3 text-sm">
+                          {bill.history.map((event, index) => (
+                            <li key={index}>
+                              <span className="font-medium text-ink">{describeBillEvent(event)}</span>
+                              <span className="text-muted"> · {formatDate(event.at)}</span>
+                              {event.note && <span className="text-muted"> · “{event.note}”</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {bill.status === 'paid' && (
+                        <a
+                          href={`/api/client/bills/${bill.id}/receipt`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-4 inline-block rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-sand/50"
+                        >
+                          View receipt (PDF)
+                        </a>
+                      )}
+
+                      {bill.status !== 'paid' && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setBillAction({ bill, type: 'pay' })}
+                            className="cursor-pointer rounded-md bg-espresso px-4 py-2 text-sm font-medium text-cream hover:bg-espresso-dark"
+                          >
+                            Pay bill
+                          </button>
+                          {bill.status === 'unpaid' && (
+                            <button
+                              type="button"
+                              onClick={() => setBillAction({ bill, type: 'dispute' })}
+                              className="cursor-pointer rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-sand/50"
+                            >
+                              Dispute
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-right">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-medium capitalize ${
-                          bill.status === 'paid'
-                            ? 'bg-emerald-50 text-emerald-800'
-                            : 'bg-copper/15 text-copper'
-                        }`}
-                      >
-                        {bill.status}
-                      </span>
-                      <p className="mt-1.5 text-xs text-muted">
-                        {bill.paidAt ? `Paid ${formatDate(bill.paidAt)}` : 'Due upon completion'}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </section>
+        )}
+
+        {billAction?.type === 'pay' && (
+          <PayBillDialog
+            bill={billAction.bill}
+            onPaid={async () => {
+              setBillAction(null)
+              const { data } = await api.get('/client/dashboard')
+              setDashboard(data)
+            }}
+            onCancel={() => setBillAction(null)}
+          />
+        )}
+        {billAction?.type === 'dispute' && (
+          <ActionDialog
+            title={`Dispute ${billAction.bill.code}`}
+            message="Tell Anna what looks wrong. She can reply or send a revised bill."
+            inputLabel="Reason"
+            confirmLabel="Send dispute"
+            busy={billSaving}
+            onConfirm={(note) => submitBillAction(note)}
+            onCancel={() => setBillAction(null)}
+          />
         )}
       </main>
     </div>

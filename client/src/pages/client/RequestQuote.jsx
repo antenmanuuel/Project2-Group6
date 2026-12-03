@@ -1,36 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './RequestQuote.css';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
+import api from '../../api/client'
 
-const FLOORING_OPTIONS = [
-  'Solid hardwood ($7.50 / sq ft)',
-  'Engineered wood ($5.25 / sq ft)',
-  'Laminate ($2.95 / sq ft)',
-  'Luxury vinyl plank ($4.25 / sq ft)',
-  'Ceramic tile ($2.75 / sq ft)',
-  'Porcelain tile ($3.95 / sq ft)',
-  'Carpet ($3.25 / sq ft)',
-];
-
-const PATTERN_OPTIONS = ['Straight', 'Diagonal', 'Herringbone', 'Chevron', 'Brick / Offset'];
+const PATTERN_OPTIONS = ['Straight', 'Diagonal', 'Herringbone', 'Chevron', 'Brick / Offset', 'Other'];
+const ROOM_SUGGESTIONS = ['Living room', 'Kitchen', 'Bedroom', 'Bathroom', 'Hallway', 'Basement', 'Stairs'];
+const MAX_PHOTOS = 5;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 const createEmptyRoom = () => ({
   id: crypto.randomUUID(),
   roomName: '',
-  flooringProduct: '',
+  productId: '',
   length: '',
   width: '',
   totalArea: '',
   currentFlooring: '',
   pattern: 'Straight',
+  removalRequired: false,
   notes: '',
-  photos: [],
 });
 
-function RequestQuote({ user, onBack, onSubmitted }) {
-  const [serviceAddress, setServiceAddress] = useState(user?.address || '107 Woodward Ave, Detroit, MI');
+function RequestQuote() {
+  const navigate = useNavigate()
+  const onBack = () => navigate('/account')
+  // Flooring choices come from Anna's product catalog.
+  const [products, setProducts] = useState([])
+  useEffect(() => {
+    api.get('/products').then(({ data }) => setProducts(data))
+  }, [])
+  const [serviceAddress, setServiceAddress] = useState('');
+  // Start with the client's own address from their account; they can change it.
+  useEffect(() => {
+    api.get('/client/dashboard').then(({ data }) => {
+      const p = data.profile
+      if (p?.address) setServiceAddress((current) => current || `${p.address}, ${p.city}, ${p.state} ${p.zip_code}`)
+    })
+  }, [])
   const [preferredDate, setPreferredDate] = useState('');
+  const [preferredDateEnd, setPreferredDateEnd] = useState('');
   const [budget, setBudget] = useState('');
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState([]);
   const [rooms, setRooms] = useState([createEmptyRoom()]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -54,9 +65,16 @@ function RequestQuote({ user, onBack, onSubmitted }) {
     );
   };
 
-  const handlePhotoUpload = (id, files) => {
-    const selected = Array.from(files).slice(0, 5);
-    updateRoom(id, 'photos', selected);
+  // Up to 5 photos for the whole project, each a JPG, PNG or WebP of 5 MB or less.
+  const handlePhotos = (files) => {
+    const selected = Array.from(files);
+    if (selected.length > MAX_PHOTOS) return setError(`You can add up to ${MAX_PHOTOS} photos.`);
+    if (selected.some((f) => !['image/jpeg', 'image/png', 'image/webp'].includes(f.type))) {
+      return setError('Photos must be JPG, PNG or WebP files.');
+    }
+    if (selected.some((f) => f.size > MAX_PHOTO_BYTES)) return setError('Each photo must be 5 MB or smaller.');
+    setError('');
+    setPhotos(selected);
   };
 
   const addRoom = () => {
@@ -77,47 +95,50 @@ function RequestQuote({ user, onBack, onSubmitted }) {
       return;
     }
 
-    const invalidRoom = rooms.find((r) => !r.roomName.trim() || !r.flooringProduct || !r.totalArea);
+    const invalidRoom = rooms.find((r) => !r.roomName.trim() || !r.productId || !r.totalArea);
     if (invalidRoom) {
       setError('Please fill in Room name, Flooring product, and Total area for every room.');
       return;
     }
 
+    if (preferredDateEnd && (!preferredDate || preferredDateEnd < preferredDate)) {
+      setError('The end of the date range must be on or after its start.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const payload = {
-        userId: user?.id || 1,
+      const { data } = await api.post('/client/quotes', {
         serviceAddress,
         preferredDate: preferredDate || null,
+        preferredDateEnd: preferredDateEnd || null,
         budget: budget ? parseFloat(budget) : null,
-        rooms: rooms.map(({ id, photos, ...rest }) => ({
-          ...rest,
-          photoNames: photos.map((f) => f.name),
+        notes,
+        // Photos are uploaded separately, once the request exists.
+        rooms: rooms.map((room) => ({
+          roomName: room.roomName,
+          productId: room.productId,
+          length: room.length,
+          width: room.width,
+          totalArea: room.totalArea,
+          currentFlooring: room.currentFlooring,
+          removalRequired: room.removalRequired,
+          pattern: room.pattern,
+          notes: room.notes,
         })),
-      };
-
-      const res = await fetch('http://localhost:5050/api/client/quotes', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
       });
-      console.log(res)
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}: Failed to submit quote request`);
-      
-      
-      onSubmitted?.(data);
-      onBack?.();
+      // Then upload the photos to the new request.
+      if (photos.length > 0) {
+        const form = new FormData();
+        photos.forEach((file) => form.append('photos', file));
+        // If this fails the request is still saved; its page then shows no photos.
+        await api
+          .post(`/client/requests/${data.code}/photos`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+          .catch(() => {});
+      }
+      navigate(`/account/requests/${data.code}`);
     } catch (err) {
-      // Fallback if backend endpoint isn't running yet
-      console.warn(err);
-      onSubmitted?.({
-        id: `R-${Math.floor(1000 + Math.random() * 9000)}`,
-        roomName: rooms[0].roomName,
-        status: 'Pending review',
-      });
-      onBack?.();
+      setError(err.response?.data?.error || 'Could not submit your request. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -127,12 +148,7 @@ function RequestQuote({ user, onBack, onSubmitted }) {
     <div className="rq-page">
       <div className="rq-container">
         <button type="button" className="rq-back-link" onClick={onBack}>
-          <Link
-            to="/account"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink hover:text-copper"
-          >
           ← My dashboard
-          </Link>
         </button>
 
         <h1 className="rq-title">Request a quote</h1>
@@ -154,13 +170,23 @@ function RequestQuote({ user, onBack, onSubmitted }) {
               />
             </div>
 
-            <div className="rq-row-2">
+            <div className="rq-row-3">
               <div className="rq-field">
                 <label>Preferred installation date</label>
                 <input
                   type="date"
                   value={preferredDate}
                   onChange={(e) => setPreferredDate(e.target.value)}
+                />
+              </div>
+
+              <div className="rq-field">
+                <label>To (optional, for a date range)</label>
+                <input
+                  type="date"
+                  value={preferredDateEnd}
+                  min={preferredDate || undefined}
+                  onChange={(e) => setPreferredDateEnd(e.target.value)}
                 />
               </div>
 
@@ -175,6 +201,26 @@ function RequestQuote({ user, onBack, onSubmitted }) {
                   placeholder="e.g. 2500"
                 />
               </div>
+            </div>
+
+            <div className="rq-field">
+              <label>Notes for Anna (optional)</label>
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Need waterproof flooring because this is a basement. I have two dogs."
+              />
+            </div>
+
+            <div className="rq-field">
+              <label>Photos of the space (up to 5)</label>
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => handlePhotos(e.target.files)} />
+              {photos.length > 0 && (
+                <small className="rq-photo-count">
+                  {photos.length} photo{photos.length === 1 ? '' : 's'} selected: {photos.map((f) => f.name).join(', ')}
+                </small>
+              )}
             </div>
           </section>
 
@@ -202,6 +248,7 @@ function RequestQuote({ user, onBack, onSubmitted }) {
                     <label>Room name</label>
                     <input
                       type="text"
+                      list="room-suggestions"
                       value={room.roomName}
                       onChange={(e) => updateRoom(room.id, 'roomName', e.target.value)}
                       placeholder="Kitchen"
@@ -211,13 +258,13 @@ function RequestQuote({ user, onBack, onSubmitted }) {
                   <div className="rq-field">
                     <label>Flooring product</label>
                     <select
-                      value={room.flooringProduct}
-                      onChange={(e) => updateRoom(room.id, 'flooringProduct', e.target.value)}
+                      value={room.productId}
+                      onChange={(e) => updateRoom(room.id, 'productId', e.target.value)}
                     >
                       <option value="">Select flooring</option>
-                      {FLOORING_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
+                      {products.map((product) => (
+                        <option key={product.product_id} value={product.product_id}>
+                          {product.name} (${Number(product.unit_price).toFixed(2)} / {product.pricing_unit})
                         </option>
                       ))}
                     </select>
@@ -287,18 +334,15 @@ function RequestQuote({ user, onBack, onSubmitted }) {
 
                 <div className="rq-row-2">
                   <div className="rq-field">
-                    <label>Room photos (up to 5)</label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={(e) => handlePhotoUpload(room.id, e.target.files)}
-                    />
-                    {room.photos.length > 0 && (
-                      <small className="rq-photo-count">
-                        {room.photos.length} photo(s) selected
-                      </small>
-                    )}
+                    <label>Existing floor</label>
+                    <label className="rq-check">
+                      <input
+                        type="checkbox"
+                        checked={room.removalRequired}
+                        onChange={(e) => updateRoom(room.id, 'removalRequired', e.target.checked)}
+                      />
+                      Remove the existing floor
+                    </label>
                   </div>
 
                   <div className="rq-field">
@@ -313,6 +357,12 @@ function RequestQuote({ user, onBack, onSubmitted }) {
                 </div>
               </div>
             ))}
+
+            <datalist id="room-suggestions">
+              {ROOM_SUGGESTIONS.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
 
             <button type="button" className="rq-add-room-btn" onClick={addRoom}>
               + Add another room

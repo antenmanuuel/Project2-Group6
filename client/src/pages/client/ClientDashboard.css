@@ -1,0 +1,333 @@
+.cd-page {
+  min-height: 100vh;
+  background-color: #fbf7f0;
+  color: #24170f;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Navbar */
+.cd-navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.15rem 3.5rem;
+  border-bottom: 1px solid #ece3d5;
+  background-color: #fbf7f0;
+}
+
+.cd-brand {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: #24170f;
+  text-decoration: none;
+}
+
+.cd-brand span {
+  color: #c28848;
+}
+
+.cd-logout-btn {
+  background: none;
+  border: none;
+  color: #3d2b1f;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cd-logout-btn:hover {
+  color: #000;
+}
+
+/* Main Container */
+.cd-container {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2.75rem 2rem 4rem;
+}
+
+/* Welcome Header */
+.cd-welcome-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  margin-bottom: 2.25rem;
+}
+
+.cd-eyebrow {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #c28848;
+  margin-bottom: 0.45rem;
+}
+
+.cd-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2.5rem;
+  font-weight: 500;
+  color: #24170f;
+  margin: 0 0 0.35rem;
+}
+
+.cd-subtitle {
+  font-size: 0.96rem;
+  color: #7c6b5d;
+  margin: 0;
+}
+
+.cd-request-btn {
+  background-color: #462b1b;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.78rem 1.35rem;
+  font-size: 0.94rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cd-request-btn:hover {
+  background-color: #352013;
+}
+
+/* Summary Stats Bar */
+.cd-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+  padding: 1.5rem 0;
+  border-top: 1px solid #e8dfd1;
+  border-bottom: 1px solid #e8dfd1;
+  margin-bottom: 2.5rem;
+}
+
+.cd-stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.cd-stat-label {
+  font-size: 0.86rem;
+  color: #7c6b5d;
+}
+
+.cd-stat-value {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.85rem;
+  font-weight: 500;
+  color: #24170f;
+}
+
+/* Section Headings */
+.cd-section-heading {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: #24170f;
+  margin: 0 0 1.15rem;
+}
+
+/* Needs Your Attention */
+.cd-attention-section {
+  margin-bottom: 2.5rem;
+}
+
+.cd-attention-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 1rem;
+}
+
+.cd-attention-card,
+.cd-project-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #fcfaf6;
+  border: 1px solid #e6ddd0;
+  border-radius: 12px;
+  padding: 1.15rem 1.35rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cd-attention-card:hover,
+.cd-project-card:hover {
+  border-color: #c5b49e;
+  box-shadow: 0 4px 12px rgba(70, 43, 27, 0.05);
+}
+
+.cd-attention-left {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.cd-thumb-wrap {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #5b4332;
+  flex-shrink: 0;
+}
+
+.cd-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cd-card-meta {
+  display: block;
+  font-size: 0.82rem;
+  color: #857466;
+  margin-bottom: 0.25rem;
+}
+
+.cd-card-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #24170f;
+  margin: 0 0 0.25rem;
+}
+
+.cd-card-price {
+  font-size: 0.92rem;
+  color: #5c4b3e;
+  margin: 0;
+}
+
+.cd-arrow-icon {
+  font-size: 1.1rem;
+  color: #5c4b3e;
+}
+
+/* Tabs Bar */
+.cd-tabs-bar {
+  display: flex;
+  gap: 0.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid #e8dfd1;
+  margin-bottom: 1.75rem;
+}
+
+.cd-tab {
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 1rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #6f5e50;
+  cursor: pointer;
+}
+
+.cd-tab:hover {
+  color: #24170f;
+}
+
+.cd-tab.active {
+  background-color: #efe7da;
+  color: #24170f;
+}
+
+/* Projects / Orders / Bills Lists */
+.cd-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.15rem;
+}
+
+.cd-list-header .cd-section-heading {
+  margin-bottom: 0;
+}
+
+.cd-filter-select {
+  background-color: #fcfaf6;
+  border: 1px solid #dfd5c6;
+  border-radius: 8px;
+  padding: 0.55rem 2.2rem 0.55rem 0.9rem;
+  font-size: 0.9rem;
+  color: #24170f;
+  cursor: pointer;
+}
+
+.cd-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.cd-project-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.cd-status-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+}
+
+.cd-status-pill.quote-ready {
+  background-color: #f6e7d2;
+  color: #8a5219;
+}
+
+.cd-status-pill.pending-review {
+  background-color: #ece6dc;
+  color: #5c4d3e;
+}
+
+.cd-status-pill.completed {
+  background-color: #e3efe6;
+  color: #265c36;
+}
+
+.cd-date-text {
+  font-size: 0.82rem;
+  color: #857466;
+}
+
+.cd-empty-state {
+  background-color: #fcfaf6;
+  border: 1px dashed #dfd5c6;
+  border-radius: 12px;
+  padding: 2rem;
+  text-align: center;
+  color: #7c6b5d;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 768px) {
+  .cd-navbar {
+    padding: 1rem 1.25rem;
+  }
+
+  .cd-welcome-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .cd-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cd-attention-list {
+    grid-template-columns: 1fr;
+  }
+}

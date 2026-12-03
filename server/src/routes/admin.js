@@ -9,8 +9,6 @@ const router = Router()
 router.use(requireAuth, requireAdmin)
 
 // GET /api/admin/overview
-// The greeting and first name both come from MySQL: the time of day from the database
-// clock, the name from the admin's row in Client. Also lists sign-ups waiting for approval.
 router.get('/overview', async (req, res) => {
   const [rows] = await pool.execute(
     `SELECT
@@ -34,8 +32,6 @@ router.get('/overview', async (req, res) => {
   res.json({
     greeting: rows[0].greeting,
     firstName: rows[0].first_name,
-    // There are no requests, quotes, orders or bills tables yet, so these are all 0.
-    // Each one becomes a COUNT/SUM query when its table is added.
     stats: { newRequests: 0, openQuotes: 0, activeOrders: 0, unpaidBills: 0 },
     pendingSignups: pending.map((row) => ({ id: row.client_id, fullName: row.full_name })),
   })
@@ -95,7 +91,6 @@ router.get('/clients/:id', async (req, res) => {
 })
 
 // PATCH /api/admin/clients/:id/status
-// Body: { status: 'active' | 'disabled' }. Used for Approve, Disable and Re-enable.
 router.patch('/clients/:id/status', async (req, res) => {
   const { status } = req.body ?? {}
   if (status !== 'active' && status !== 'disabled') {
@@ -110,7 +105,7 @@ router.patch('/clients/:id/status', async (req, res) => {
   res.json({ id: Number(req.params.id), status })
 })
 
-// DELETE /api/admin/clients/:id — used for Delete, and Decline on a pending sign-up.
+// DELETE /api/admin/clients/:id
 router.delete('/clients/:id', async (req, res) => {
   const [result] = await pool.execute("DELETE FROM Client WHERE client_id = ? AND role = 'client'", [
     req.params.id,
@@ -119,19 +114,525 @@ router.delete('/clients/:id', async (req, res) => {
   res.status(204).end()
 })
 
+// GET /api/admin/requests
+router.get('/requests', async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT 
+         q.quote_id AS request_id,
+         CONCAT('R-', 1000 + q.quote_id) AS request_code,
+         q.created_at,
+         CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+         GROUP_CONCAT(r.room_name ORDER BY r.room_id SEPARATOR ', ') AS rooms,
+         COALESCE(SUM(r.total_area), 0) AS total_area,
+         q.budget,
+         q.preferred_date,
+         q.status
+       FROM QuoteRequest q
+       JOIN Client c ON q.client_id = c.client_id
+       LEFT JOIN QuoteRoom r ON q.quote_id = r.quote_id
+       GROUP BY 
+         q.quote_id,
+         q.created_at,
+         c.first_name,
+         c.last_name,
+         q.budget,
+         q.preferred_date,
+         q.status
+       ORDER BY q.quote_id DESC`
+    )
+    res.json(rows)
+  } catch (err) {
+    next(err)
+  }
+})
 
+
+// GET /api/admin/quotes — list all quote requests with their version timeline & line items
+router.get('/quotes', async (req, res, next) => {
+  try {
+    const [requests] = await pool.execute(
+      `SELECT 
+         q.quote_id,
+         CONCAT('R-', 1000 + q.quote_id) AS request_code,
+         CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+         q.budget,
+         q.quoted_amount,
+         q.status,
+         q.created_at
+       FROM QuoteRequest q
+       JOIN Client c ON q.client_id = c.client_id
+       ORDER BY q.quote_id DESC`,
+    )
+
+    const [versions] = await pool.execute(
+      `SELECT * FROM QuoteVersion ORDER BY version_id ASC`,
+    )
+
+    const [items] = await pool.execute(
+      `SELECT * FROM QuoteLineItem ORDER BY item_id ASC`,
+    )
+
+    const itemsByVersion = new Map()
+    for (const item of items) {
+      if (!itemsByVersion.has(item.version_id)) itemsByVersion.set(item.version_id, [])
+      itemsByVersion.get(item.version_id).push(item)
+    }
+
+    const versionsByQuote = new Map()
+    for (const v of versions) {
+      if (!versionsByQuote.has(v.quote_id)) versionsByQuote.set(v.quote_id, [])
+      versionsByQuote.get(v.quote_id).push({
+        ...v,
+        items: itemsByVersion.get(v.version_id) || [],
+      })
+    }
+
+    const result = requests.map((q) => ({
+      ...q,
+      timeline: versionsByQuote.get(q.quote_id) || [],
+    }))
+
+    res.json(result)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/admin/quotes/:id/versions — send a new or revised quote
+router.post('/quotes/:id/versions', async (req, res, next) => {
+  const quoteId = req.params.id
+  const { note, estimated_window, items = [] } = req.body
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'At least one line item is required.' })
+  }
+
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+
+    const [adminRows] = await conn.execute(
+      'SELECT first_name FROM Client WHERE client_id = ?',
+      [req.client.client_id],
+    )
+    const senderName = adminRows[0]?.first_name || 'Admin'
+
+    const [countRows] = await conn.execute(
+      `SELECT COUNT(*) AS cnt FROM QuoteVersion WHERE quote_id = ? AND sender_role = 'admin'`,
+      [quoteId],
+    )
+    const versionNumber = Number(countRows[0].cnt) + 1
+
+    const totalAmount = items.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+
+    const [vResult] = await conn.execute(
+      `INSERT INTO QuoteVersion (quote_id, version_number, sender_role, sender_name, note, estimated_window, total_amount)
+       VALUES (?, ?, 'admin', ?, ?, ?, ?)`,
+      [quoteId, versionNumber, senderName, note || null, estimated_window || null, totalAmount],
+    )
+
+    for (const item of items) {
+      await conn.execute(
+        `INSERT INTO QuoteLineItem (version_id, description, amount) VALUES (?, ?, ?)`,
+        [vResult.insertId, item.description.trim(), Number(item.amount)],
+      )
+    }
+
+    await conn.execute(
+      `UPDATE QuoteRequest SET status = 'quote_ready', quoted_amount = ? WHERE quote_id = ?`,
+      [totalAmount, quoteId],
+    )
+
+    await conn.commit()
+    res.status(201).json({ message: 'Quote sent', version_id: vResult.insertId })
+  } catch (err) {
+    await conn.rollback()
+    next(err)
+  } finally {
+    conn.release()
+  }
+})
+
+// PATCH /api/admin/quotes/:id/status — update status (e.g. accepted, declined)
+router.patch('/quotes/:id/status', async (req, res, next) => {
+  const { status } = req.body
+  const allowed = ['pending_review', 'quote_ready', 'accepted', 'completed', 'declined']
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status.' })
+  }
+
+  try {
+    await pool.execute('UPDATE QuoteRequest SET status = ? WHERE quote_id = ?', [
+      status,
+      req.params.id,
+    ])
+    res.json({ quote_id: Number(req.params.id), status })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// GET /api/admin/orders — list all installation orders with room, material, quote window & bill info
+router.get('/orders', async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT 
+         o.order_id,
+         CONCAT('O-', 1000 + o.order_id) AS order_code,
+         o.quote_id,
+         CONCAT('R-', 1000 + o.quote_id) AS request_code,
+         CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+         o.scheduled_date,
+         o.status,
+         o.used_sqft,
+         o.started_at,
+         o.completed_at,
+         o.created_at AS accepted_at,
+         q.quoted_amount AS agreed_amount,
+         COALESCE(SUM(r.total_area), 0) AS total_sqft,
+         GROUP_CONCAT(DISTINCT r.flooring_label ORDER BY r.room_id SEPARATOR ', ') AS materials,
+         (
+           SELECT v.estimated_window
+           FROM QuoteVersion v
+           WHERE v.quote_id = o.quote_id AND v.sender_role = 'admin'
+           ORDER BY v.version_id DESC
+           LIMIT 1
+         ) AS scheduled_window,
+         (
+           SELECT CONCAT('B-', 1000 + b.bill_id)
+           FROM Bill b
+           WHERE b.quote_id = o.quote_id
+           ORDER BY b.bill_id DESC
+           LIMIT 1
+         ) AS bill_code,
+         (
+           SELECT b.status
+           FROM Bill b
+           WHERE b.quote_id = o.quote_id
+           ORDER BY b.bill_id DESC
+           LIMIT 1
+         ) AS bill_status
+       FROM InstallOrder o
+       JOIN Client c ON o.client_id = c.client_id
+       JOIN QuoteRequest q ON o.quote_id = q.quote_id
+       LEFT JOIN QuoteRoom r ON o.quote_id = r.quote_id
+       GROUP BY 
+         o.order_id,
+         o.quote_id,
+         c.first_name,
+         c.last_name,
+         o.scheduled_date,
+         o.status,
+         o.used_sqft,
+         o.started_at,
+         o.completed_at,
+         o.created_at,
+         q.quoted_amount
+       ORDER BY o.order_id DESC`,
+    )
+    res.json(rows)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// PATCH /api/admin/orders/:id/status — transition order between scheduled, in_progress, completed, canceled
+router.patch('/orders/:id/status', async (req, res, next) => {
+  const { status, used_sqft } = req.body ?? {}
+  const allowed = ['scheduled', 'in_progress', 'completed', 'canceled']
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid order status.' })
+  }
+
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+
+    const [rows] = await conn.execute(
+      `SELECT o.order_id, o.quote_id, o.client_id, q.quoted_amount
+       FROM InstallOrder o
+       JOIN QuoteRequest q ON o.quote_id = q.quote_id
+       WHERE o.order_id = ?`,
+      [req.params.id],
+    )
+    const order = rows[0]
+    if (!order) {
+      await conn.rollback()
+      return res.status(404).json({ error: 'Order not found.' })
+    }
+
+    if (status === 'in_progress') {
+      await conn.execute(
+        `UPDATE InstallOrder
+         SET status = 'in_progress', started_at = COALESCE(started_at, NOW())
+         WHERE order_id = ?`,
+        [order.order_id],
+      )
+    } else if (status === 'completed') {
+      const usedVal = used_sqft !== undefined && used_sqft !== '' && used_sqft !== null ? Number(used_sqft) : null
+      await conn.execute(
+        `UPDATE InstallOrder
+         SET status = 'completed',
+             started_at = COALESCE(started_at, NOW()),
+             completed_at = NOW(),
+             used_sqft = COALESCE(?, used_sqft)
+         WHERE order_id = ?`,
+        [usedVal, order.order_id],
+      )
+      await conn.execute(
+        `UPDATE QuoteRequest SET status = 'completed' WHERE quote_id = ?`,
+        [order.quote_id],
+      )
+
+      // Automatically generate an unpaid Bill if one doesn't exist yet for this quote
+      const [existingBills] = await conn.execute(
+        `SELECT bill_id FROM Bill WHERE quote_id = ? LIMIT 1`,
+        [order.quote_id],
+      )
+      if (existingBills.length === 0 && order.quoted_amount != null) {
+        await conn.execute(
+          `INSERT INTO Bill (quote_id, client_id, amount, status) VALUES (?, ?, ?, 'unpaid')`,
+          [order.quote_id, order.client_id, order.quoted_amount],
+        )
+      }
+    } else if (status === 'canceled') {
+      await conn.execute(
+        `UPDATE InstallOrder SET status = 'canceled' WHERE order_id = ?`,
+        [order.order_id],
+      )
+    } else {
+      await conn.execute(
+        `UPDATE InstallOrder SET status = 'scheduled' WHERE order_id = ?`,
+        [order.order_id],
+      )
+    }
+
+    await conn.commit()
+    res.json({ order_id: order.order_id, status })
+  } catch (err) {
+    await conn.rollback()
+    next(err)
+  } finally {
+    conn.release()
+  }
+})
+
+// GET /api/admin/bills — list all bills with order/client info, days outstanding & timeline events
+router.get('/bills', async (req, res, next) => {
+  try {
+    const [bills] = await pool.execute(
+      `SELECT 
+         b.bill_id,
+         CONCAT('B-', 1000 + b.bill_id) AS bill_code,
+         b.quote_id,
+         (
+           SELECT CONCAT('O-', 1000 + o.order_id)
+           FROM InstallOrder o
+           WHERE o.quote_id = b.quote_id
+           ORDER BY o.order_id DESC
+           LIMIT 1
+         ) AS order_code,
+         CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+         b.amount,
+         b.status,
+         b.paid_at,
+         b.created_at,
+         DATEDIFF(NOW(), b.created_at) AS days_outstanding
+       FROM Bill b
+       JOIN Client c ON b.client_id = c.client_id
+       ORDER BY b.bill_id DESC`,
+    )
+
+    const [events] = await pool.execute(
+      `SELECT * FROM BillEvent ORDER BY event_id ASC`,
+    )
+
+    const eventsByBill = new Map()
+    for (const ev of events) {
+      if (!eventsByBill.has(ev.bill_id)) eventsByBill.set(ev.bill_id, [])
+      eventsByBill.get(ev.bill_id).push(ev)
+    }
+
+    const result = bills.map((b) => {
+      const timeline = eventsByBill.get(b.bill_id) || []
+      // Fallback initial entry if a bill was inserted before BillEvent existed
+      if (timeline.length === 0) {
+        timeline.push({
+          event_id: `init-${b.bill_id}`,
+          bill_id: b.bill_id,
+          event_type: 'issued',
+          version_number: 1,
+          amount: b.amount,
+          actor_role: 'admin',
+          actor_name: 'Admin',
+          note: 'Final bill.',
+          created_at: b.created_at,
+        })
+      }
+      return {
+        ...b,
+        days_outstanding: Math.max(0, Number(b.days_outstanding || 0)),
+        is_overdue: b.status !== 'paid' && Number(b.days_outstanding || 0) >= 7,
+        timeline,
+      }
+    })
+
+    res.json(result)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/admin/bills/:id/reply — admin posts a reply note on a bill thread
+router.post('/bills/:id/reply', async (req, res, next) => {
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+  if (!note) {
+    return res.status(400).json({ error: 'Please enter a reply message.' })
+  }
+
+  try {
+    const [adminRows] = await pool.execute(
+      'SELECT first_name FROM Client WHERE client_id = ?',
+      [req.client.client_id],
+    )
+    const actorName = adminRows[0]?.first_name || 'Admin'
+
+    const [billRows] = await pool.execute('SELECT bill_id FROM Bill WHERE bill_id = ?', [
+      req.params.id,
+    ])
+    if (!billRows[0]) return res.status(404).json({ error: 'Bill not found.' })
+
+    await pool.execute(
+      `INSERT INTO BillEvent (bill_id, event_type, actor_role, actor_name, note)
+       VALUES (?, 'reply', 'admin', ?, ?)`,
+      [req.params.id, actorName, note],
+    )
+
+    res.status(201).json({ message: 'Reply added.' })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/admin/bills/:id/revise — admin revises bill amount / applies credit and resets status to unpaid
+router.post('/bills/:id/revise', async (req, res, next) => {
+  const amount = Number(req.body?.amount)
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+
+  if (!Number.isFinite(amount) || amount < 0) {
+    return res.status(400).json({ error: 'Please enter a valid non-negative bill amount.' })
+  }
+
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+
+    const [billRows] = await conn.execute('SELECT bill_id FROM Bill WHERE bill_id = ?', [
+      req.params.id,
+    ])
+    if (!billRows[0]) {
+      await conn.rollback()
+      return res.status(404).json({ error: 'Bill not found.' })
+    }
+
+    const [adminRows] = await conn.execute(
+      'SELECT first_name FROM Client WHERE client_id = ?',
+      [req.client.client_id],
+    )
+    const actorName = adminRows[0]?.first_name || 'Admin'
+
+    const [verRows] = await conn.execute(
+      `SELECT COUNT(*) AS cnt FROM BillEvent WHERE bill_id = ? AND event_type IN ('issued', 'revised')`,
+      [req.params.id],
+    )
+    const versionNumber = Math.max(1, Number(verRows[0].cnt)) + 1
+
+    await conn.execute(
+      `UPDATE Bill SET amount = ?, status = 'unpaid', paid_at = NULL WHERE bill_id = ?`,
+      [amount, req.params.id],
+    )
+
+    await conn.execute(
+      `INSERT INTO BillEvent (bill_id, event_type, version_number, amount, actor_role, actor_name, note)
+       VALUES (?, 'revised', ?, ?, 'admin', ?, ?)`,
+      [req.params.id, versionNumber, amount, actorName, note || 'Revised bill issued.'],
+    )
+
+    await conn.commit()
+    res.status(201).json({ message: 'Bill revised.' })
+  } catch (err) {
+    await conn.rollback()
+    next(err)
+  } finally {
+    conn.release()
+  }
+})
+
+// PATCH /api/admin/bills/:id/status — mark bill paid or disputed (supports client simulation controls)
+router.patch('/bills/:id/status', async (req, res, next) => {
+  const { status, note } = req.body ?? {}
+  if (status !== 'paid' && status !== 'disputed') {
+    return res.status(400).json({ error: "Status must be 'paid' or 'disputed'." })
+  }
+
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+
+    const [rows] = await conn.execute(
+      `SELECT b.bill_id, b.amount, CONCAT(c.first_name, ' ', c.last_name) AS client_name
+       FROM Bill b
+       JOIN Client c ON b.client_id = c.client_id
+       WHERE b.bill_id = ?`,
+      [req.params.id],
+    )
+    const bill = rows[0]
+    if (!bill) {
+      await conn.rollback()
+      return res.status(404).json({ error: 'Bill not found.' })
+    }
+
+    if (status === 'paid') {
+      await conn.execute(
+        `UPDATE Bill SET status = 'paid', paid_at = NOW() WHERE bill_id = ?`,
+        [bill.bill_id],
+      )
+      await conn.execute(
+        `INSERT INTO BillEvent (bill_id, event_type, amount, actor_role, actor_name, note)
+         VALUES (?, 'paid', ?, 'client', ?, ?)`,
+        [bill.bill_id, bill.amount, bill.client_name, note?.trim() || 'Paid in full.'],
+      )
+    } else {
+      await conn.execute(
+        `UPDATE Bill SET status = 'disputed' WHERE bill_id = ?`,
+        [bill.bill_id],
+      )
+      await conn.execute(
+        `INSERT INTO BillEvent (bill_id, event_type, actor_role, actor_name, note)
+         VALUES (?, 'disputed', 'client', ?, ?)`,
+        [bill.bill_id, bill.client_name, note?.trim() || 'Client disputed this bill.'],
+      )
+    }
+
+    await conn.commit()
+    res.json({ bill_id: bill.bill_id, status })
+  } catch (err) {
+    await conn.rollback()
+    next(err)
+  } finally {
+    conn.release()
+  }
+})
 const PRICING_UNITS = ['sq ft', 'box', 'piece', 'roll']
 const MAX_PRICE = 99999999.99 // largest value DECIMAL(10,2) can hold
 // A plain number with at most 2 decimal places, e.g. 7, 7.5 or 7.50 (so nothing gets rounded when saved).
 const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
 
-// Checks a product from the Add/Edit form. Returns { errors, product }:
-// errors maps field name -> message (empty when valid), product holds the cleaned values to save.
 function validateProduct(body = {}) {
   const text = (value) => (typeof value === 'string' ? value.trim() : '')
   const errors = {}
 
-  // Required text fields and the longest value each database column holds.
   const required = [
     ['name', 'Name', 100],
     ['category', 'Category', 50],
@@ -186,7 +687,6 @@ function validateProduct(body = {}) {
   return { errors, product }
 }
 
-// Sends 400 with the field errors when the form has problems. Returns true if it did.
 function rejectInvalid(res, errors) {
   if (Object.keys(errors).length === 0) return false
   res.status(400).json({ error: Object.values(errors)[0], fields: errors })
@@ -207,6 +707,7 @@ const productValues = (p) => [
   p.image_url,
 ]
 
+// GET /api/admin/products
 const findProduct = async (id) => {
   const [rows] = await pool.execute('SELECT * FROM Product WHERE product_id = ?', [id])
   return rows[0]
@@ -218,8 +719,6 @@ router.get('/products', async (req, res) => {
   res.json(rows)
 })
 
-// POST /api/admin/products — add a product. The form is sent as multipart/form-data
-// so it can carry an optional "image" file.
 router.post('/products', uploadProductImage, async (req, res) => {
   const { errors, product } = validateProduct(req.body)
   if (Object.keys(errors).length > 0) {

@@ -31,6 +31,10 @@ app.use('/api', (req, res) => {
 // Centralized error handler (Express identifies it by its 4 arguments)
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  // Problems with the request itself (broken JSON, body too large) keep their 4xx status.
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.status === 413 ? 'Request is too large.' : 'Invalid request.' })
+  }
   console.error(err)
   res.status(500).json({ error: 'Internal server error' })
 })

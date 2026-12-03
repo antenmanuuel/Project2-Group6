@@ -52,9 +52,9 @@ router.post('/register', async (req, res) => {
   if (!PHONE_PATTERN.test(phone)) errors.phone = 'Enter a valid phone number.'
   if (password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
-  } else if (password.length > 72) {
-    // bcrypt only uses the first 72 bytes of a password
-    errors.password = 'Password must be 72 characters or fewer.'
+  } else if (Buffer.byteLength(password) > 72) {
+    // bcrypt only uses the first 72 bytes of a password (accented letters and emoji take more than 1 byte)
+    errors.password = 'Password is too long. Use 72 characters or fewer.'
   }
 
   if (Object.keys(errors).length > 0) {

@@ -25,6 +25,9 @@ const PRICING_UNITS = [
   { value: 'roll', label: 'per roll' },
 ]
 
+// A plain number with at most 2 decimal places, e.g. 7, 7.5 or 7.50.
+const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
+
 // Same rules as the server (server/src/routes/admin.js), checked live as Anna types.
 function validate(form) {
   const errors = {}
@@ -43,14 +46,16 @@ function validate(form) {
   const price = Number(form.unit_price)
   if (String(form.unit_price).trim() === '' || !Number.isFinite(price)) errors.unit_price = 'Unit price is required.'
   else if (price < 0) errors.unit_price = "Unit price can't be negative."
+  else if (!MONEY_PATTERN.test(String(form.unit_price).trim()))
+    errors.unit_price = 'Enter a price like 7.50 (up to 2 decimal places).'
   else if (price > 99999999.99) errors.unit_price = 'Unit price is too large.'
 
   if (form.dimensions.trim().length > 50) errors.dimensions = 'Dimensions must be 50 characters or fewer.'
 
   if (String(form.coverage_per_box).trim() !== '') {
     const coverage = Number(form.coverage_per_box)
-    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99) {
-      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99.'
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 999999.99 || !MONEY_PATTERN.test(String(form.coverage_per_box).trim())) {
+      errors.coverage_per_box = 'Coverage must be a number between 0 and 999,999.99, with up to 2 decimal places.'
     }
   }
   return errors
@@ -142,6 +147,12 @@ export default function Products() {
     setImageError('')
   }
 
+  // Shows a new preview and frees the memory of the previous local file preview.
+  function replacePreview(url) {
+    if (imagePreview.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
+    setImagePreview(url)
+  }
+
   function handleImageChange(e) {
     const file = e.target.files[0]
     e.target.value = '' // lets Anna pick the same file again after removing it
@@ -152,12 +163,12 @@ export default function Products() {
     setServerErrors({ ...serverErrors, image: undefined })
     if (problem) return
     setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
+    replacePreview(URL.createObjectURL(file))
   }
 
   function handleRemoveImage() {
     setImageFile(null)
-    setImagePreview('')
+    replacePreview('')
     setImageError('')
   }
 
@@ -175,7 +186,7 @@ export default function Products() {
     setEditingId(null)
     setForm(EMPTY_FORM)
     resetFormState()
-    setImagePreview('')
+    replacePreview('')
     setModalOpen(true)
   }
 
@@ -195,7 +206,7 @@ export default function Products() {
       description: product.description || '',
     })
     resetFormState()
-    setImagePreview(product.image_url || '')
+    replacePreview(product.image_url || '')
     setModalOpen(true)
   }
 
@@ -204,7 +215,8 @@ export default function Products() {
     e.preventDefault()
     setFormError('')
     setTouched(allTouched)
-    if (Object.keys(clientErrors).length > 0 || imageError) return
+    // A rejected photo is never kept, so it doesn't block saving.
+    if (Object.keys(clientErrors).length > 0) return
 
     setSaving(true)
 
@@ -403,7 +415,8 @@ export default function Products() {
               <div className="grid grid-cols-2 gap-3">
                 <Field name="category" label="Category / Type *">
                   <select {...fieldProps('category')}>
-                    {CATEGORIES.map((category) => (
+                    {/* Also list the product's current category if it isn't one of the standard ones. */}
+                    {(CATEGORIES.includes(form.category) ? CATEGORIES : [form.category, ...CATEGORIES]).map((category) => (
                       <option key={category} value={category}>
                         {category}
                       </option>

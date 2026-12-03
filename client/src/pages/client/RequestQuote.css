@@ -63,7 +63,8 @@
 }
 
 .rq-field input,
-.rq-field select {
+.rq-field select,
+.rq-field textarea {
   background-color: #fcfaf6;
   border: 1px solid #e2d8ca;
   border-radius: 8px;
@@ -75,7 +76,8 @@
 }
 
 .rq-field input:focus,
-.rq-field select:focus {
+.rq-field select:focus,
+.rq-field textarea:focus {
   border-color: #462b1b;
 }
 
@@ -181,4 +183,21 @@
   .rq-row-3 {
     grid-template-columns: 1fr;
   }
+}
+/* "Remove the existing floor" checkbox: a label with the box beside it */
+.rq-field .rq-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.72rem 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.rq-field .rq-check input {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  accent-color: #462b1b;
 }

@@ -7,6 +7,7 @@
     "build": "npm run build --prefix client",
     "start": "npm start --prefix server",
     "db:setup": "npm run db:setup --prefix server",
+    "db:demo": "npm run db:demo --prefix server",
     "setup": "npm run install:all && npm run db:setup"
   },
   "devDependencies": {

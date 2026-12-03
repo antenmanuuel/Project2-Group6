@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import QuoteBreakdown from '../../components/QuoteBreakdown'
+import { LINE_TYPES, subtotals } from '../../quoteLines'
 
 const API_URL = '/api/admin/quotes'
 
@@ -8,6 +11,7 @@ const STATUS_LABELS = {
   accepted: 'Accepted',
   completed: 'Completed',
   declined: 'Declined',
+  rejected: 'Rejected',
 }
 
 const STATUS_STYLES = {
@@ -16,7 +20,10 @@ const STATUS_STYLES = {
   accepted: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   completed: 'bg-sand text-muted border-line',
   declined: 'bg-red-50 text-red-700 border-red-200',
+  rejected: 'bg-red-50 text-red-700 border-red-200',
 }
+
+const emptyItem = (category = 'material') => ({ category, description: '', quantity: '', amount: '' })
 
 export default function Quotes() {
   const [quotes, setQuotes] = useState([])
@@ -28,7 +35,10 @@ export default function Quotes() {
   const [activeQuote, setActiveQuote] = useState(null)
   const [note, setNote] = useState('')
   const [estimatedWindow, setEstimatedWindow] = useState('')
-  const [items, setItems] = useState([{ description: '', amount: '' }])
+  const [wastePct, setWastePct] = useState('10')
+  const [items, setItems] = useState([emptyItem()])
+  const [rooms, setRooms] = useState([]) // the request's rooms, for "Fill in material from rooms"
+
   const [saving, setSaving] = useState(false)
 
   async function fetchQuotes() {
@@ -78,6 +88,7 @@ export default function Quotes() {
     setActiveQuote(quote)
     setNote('')
     setEstimatedWindow('')
+    setWastePct('10')
     // Pre-fill line items from the latest admin version if one exists
     const lastAdminVersion = [...(quote.timeline || [])]
       .reverse()
@@ -85,14 +96,49 @@ export default function Quotes() {
     if (lastAdminVersion && lastAdminVersion.items?.length > 0) {
       setItems(
         lastAdminVersion.items.map((i) => ({
+          category: i.category,
           description: i.description,
-          amount: String(i.amount),
+          quantity: i.quantity == null ? '' : String(Number(i.quantity)),
+          amount: String(Number(i.amount)),
         })),
       )
       setEstimatedWindow(lastAdminVersion.estimated_window || '')
+      if (lastAdminVersion.waste_pct != null) setWastePct(String(Number(lastAdminVersion.waste_pct)))
     } else {
-      setItems([{ description: '', amount: '' }])
+      setItems([emptyItem()])
     }
+    setRooms([])
+    fetch(`/api/admin/requests/${quote.quote_id}`, { credentials: 'include' })
+      .then((res) => res.json())
+      .then((data) => setRooms(data.rooms ?? []))
+      .catch(() => {})
+  }
+
+  // Material lines from the request's rooms: area x (1 + waste %) at the product's price per sq ft,
+  // e.g. 500 sq ft with 10% waste = 550 sq ft x $4.00 = $2,200.00. Plus a removal line where asked for.
+  function fillFromRooms() {
+    const waste = Number(wastePct) || 0
+    const lines = []
+    for (const room of rooms) {
+      const area = Number(room.total_area)
+      const quantity = Math.ceil(area * (1 + waste / 100))
+      const price = Number(room.unit_price)
+      lines.push({
+        category: 'material',
+        description: `${room.flooring_label}, ${room.room_name}: ${area} sq ft + ${waste}% waste`,
+        quantity: String(quantity),
+        amount: Number.isFinite(price) ? (quantity * price).toFixed(2) : '',
+      })
+      if (room.removal_required) {
+        lines.push({
+          category: 'removal',
+          description: `Remove existing ${room.current_flooring || 'floor'}, ${room.room_name}`,
+          quantity: String(area),
+          amount: '',
+        })
+      }
+    }
+    setItems((prev) => [...lines, ...prev.filter((item) => item.category !== 'material' && item.description.trim())])
   }
 
   function handleItemChange(index, field, value) {
@@ -102,7 +148,7 @@ export default function Quotes() {
   }
 
   function addItemRow() {
-    setItems((prev) => [...prev, { description: '', amount: '' }])
+    setItems((prev) => [...prev, emptyItem('labor')])
   }
 
   function removeItemRow(index) {
@@ -124,6 +170,7 @@ export default function Quotes() {
         body: JSON.stringify({
           note: note.trim() || null,
           estimated_window: estimatedWindow.trim() || null,
+          waste_pct: wastePct === '' ? 0 : Number(wastePct),
           items: validItems,
         }),
       })
@@ -142,9 +189,10 @@ export default function Quotes() {
 
   const visibleQuotes = showClosed
     ? quotes
-    : quotes.filter((q) => !['accepted', 'completed', 'declined'].includes(q.status))
+    : quotes.filter((q) => !['accepted', 'completed', 'declined', 'rejected'].includes(q.status))
 
   const modalTotal = items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0)
+  const modalSums = subtotals(items.map((i) => ({ ...i, amount: Number(i.amount) || 0 })))
 
   return (
     <div className="p-8 md:p-10">
@@ -254,28 +302,8 @@ export default function Quotes() {
                             )}
 
                             {isAdmin && v.items && v.items.length > 0 && (
-                              <div className="mt-3 max-w-xl rounded-lg bg-sand/55 p-4 text-sm">
-                                <div className="space-y-1.5">
-                                  {v.items.map((item) => (
-                                    <div
-                                      key={item.item_id}
-                                      className="flex items-baseline justify-between gap-4 text-muted"
-                                    >
-                                      <span>{item.description}</span>
-                                      <span className="whitespace-nowrap text-ink">
-                                        {formatCurrency(item.amount)}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-
-                                <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2.5 font-semibold text-ink">
-                                  <span>
-                                    Total
-                                    {v.estimated_window ? ` · ${v.estimated_window}` : ''}
-                                  </span>
-                                  <span>{formatCurrency(v.total_amount)}</span>
-                                </div>
+                              <div className="max-w-xl">
+                                <QuoteBreakdown version={v} />
                               </div>
                             )}
                           </div>
@@ -285,13 +313,18 @@ export default function Quotes() {
                   </div>
 
                   {/* Action Column */}
-                  <div className="flex flex-col items-start lg:items-end">
-                    <button
-                      onClick={() => openQuoteModal(q)}
-                      className="cursor-pointer rounded-md bg-espresso px-5 py-2.5 text-sm font-medium text-cream transition hover:bg-espresso-dark"
-                    >
-                      {hasVersions ? 'Send revised quote' : 'Send quote'}
-                    </button>
+                  <div className="flex flex-col items-start gap-2 lg:items-end">
+                    {['pending_review', 'quote_ready'].includes(q.status) && (
+                      <button
+                        onClick={() => openQuoteModal(q)}
+                        className="cursor-pointer rounded-md bg-espresso px-5 py-2.5 text-sm font-medium text-cream transition hover:bg-espresso-dark"
+                      >
+                        {hasVersions ? 'Send revised quote' : 'Send quote'}
+                      </button>
+                    )}
+                    <Link to={`/admin/requests/${q.quote_id}`} className="text-sm text-muted hover:text-ink hover:underline">
+                      View request details →
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -303,7 +336,7 @@ export default function Quotes() {
       {/* Send / Revise Quote Modal */}
       {activeQuote && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-line bg-cream p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-cream p-6 shadow-xl">
             <h2 className="mb-1 font-serif text-xl font-semibold text-ink">
               {activeQuote.timeline?.length > 0 ? 'Send revised quote' : 'Send quote'} —{' '}
               {activeQuote.request_code}
@@ -340,6 +373,25 @@ export default function Quotes() {
               </div>
 
               <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Waste % (extra material for cutting)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={wastePct}
+                  onChange={(e) => setWastePct(e.target.value)}
+                  className="w-32 rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
+                />
+                {activeQuote.total_area != null && (
+                  <span className="ml-3 text-xs text-muted">
+                    {Number(activeQuote.total_area)} sq ft × {1 + (Number(wastePct) || 0) / 100} ={' '}
+                    {Math.ceil(Number(activeQuote.total_area) * (1 + (Number(wastePct) || 0) / 100))} sq ft of material
+                  </span>
+                )}
+              </div>
+
+              <div>
                 <div className="mb-2 flex items-center justify-between">
                   <label className="text-xs font-medium text-muted">Line Items *</label>
                   <button
@@ -351,42 +403,96 @@ export default function Quotes() {
                   </button>
                 </div>
 
+                {rooms.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={fillFromRooms}
+                    className="mb-2 cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink hover:bg-sand"
+                  >
+                    Fill in material from the {rooms.length === 1 ? 'room' : `${rooms.length} rooms`} (uses the waste %)
+                  </button>
+                )}
+
                 <div className="space-y-2">
                   {items.map((item, idx) => (
-                    <div key={idx} className="flex gap-2">
+                    <div key={idx} className="grid grid-cols-[8.5rem_1fr_4.5rem_6.5rem_auto] gap-2">
+                      <select
+                        aria-label="Type"
+                        value={item.category}
+                        onChange={(e) => handleItemChange(idx, 'category', e.target.value)}
+                        className="rounded-md border border-line bg-white px-2 py-2 text-ink focus:border-espresso focus:outline-none"
+                      >
+                        {LINE_TYPES.map((type) => (
+                          <option key={type.value} value={type.value}>
+                            {type.label}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         type="text"
                         required
+                        aria-label="Description"
                         value={item.description}
                         onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                        placeholder='e.g., Porcelain tile 12" × 24" — 275 sq ft (10% waste)'
-                        className="flex-1 rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
+                        placeholder="Description"
+                        className="min-w-0 rounded-md border border-line bg-white px-3 py-2 text-ink focus:border-espresso focus:outline-none"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        aria-label="Quantity"
+                        value={item.quantity}
+                        onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                        placeholder="Qty"
+                        className="min-w-0 rounded-md border border-line bg-white px-2 py-2 text-right text-ink focus:border-espresso focus:outline-none"
                       />
                       <input
                         type="number"
                         step="0.01"
-                        min="0"
+                        min={item.category === 'discount' ? undefined : '0'}
+                        max={item.category === 'discount' ? '0' : undefined}
                         required
+                        aria-label="Amount"
                         value={item.amount}
                         onChange={(e) => handleItemChange(idx, 'amount', e.target.value)}
-                        placeholder="0.00"
-                        className="w-28 rounded-md border border-line bg-white px-3 py-2 text-right text-ink focus:border-espresso focus:outline-none"
+                        placeholder={item.category === 'discount' ? '-0.00' : '0.00'}
+                        className="min-w-0 rounded-md border border-line bg-white px-2 py-2 text-right text-ink focus:border-espresso focus:outline-none"
                       />
-                      {items.length > 1 && (
+                      {items.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => removeItemRow(idx)}
+                          aria-label="Remove line"
                           className="cursor-pointer rounded-md border border-line px-2.5 text-xs text-muted hover:bg-sand"
                         >
                           ✕
                         </button>
+                      ) : (
+                        <span />
                       )}
                     </div>
                   ))}
                 </div>
+                <p className="mt-1.5 text-xs text-muted">Discounts are entered as negative amounts.</p>
+
+                <dl className="mt-3 space-y-1 border-t border-line pt-2 text-xs text-muted">
+                  <div className="flex justify-between">
+                    <dt>Estimated material cost</dt>
+                    <dd>{formatCurrency(modalSums.material)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>Estimated labor cost</dt>
+                    <dd>{formatCurrency(modalSums.labor)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>Other charges and discounts</dt>
+                    <dd>{formatCurrency(modalSums.other)}</dd>
+                  </div>
+                </dl>
 
                 <div className="mt-3 flex justify-between border-t border-line pt-2 font-semibold text-ink">
-                  <span>Calculated Total</span>
+                  <span>Total quoted price</span>
                   <span>{formatCurrency(modalTotal)}</span>
                 </div>
               </div>

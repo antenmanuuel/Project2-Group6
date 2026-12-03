@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import QuoteBreakdown from '../../components/QuoteBreakdown'
 
 const STATUS_LABELS = {
   pending_review: 'Pending review',
@@ -7,6 +8,7 @@ const STATUS_LABELS = {
   accepted: 'Accepted',
   completed: 'Completed',
   declined: 'Declined',
+  rejected: 'Rejected by Anna',
 }
 
 const STATUS_STYLES = {
@@ -15,6 +17,7 @@ const STATUS_STYLES = {
   accepted: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   completed: 'bg-sand text-muted border-line',
   declined: 'bg-red-50 text-red-700 border-red-200',
+  rejected: 'bg-red-50 text-red-700 border-red-200',
 }
 
 export default function RequestDetail() {
@@ -151,7 +154,7 @@ export default function RequestDetail() {
       ? request.rooms.map((r) => r.room_name).join(', ')
       : request?.request_code
 
-  const isClosed = request && ['accepted', 'completed', 'declined'].includes(request.status)
+  const isClosed = request && ['accepted', 'completed', 'declined', 'rejected'].includes(request.status)
   const hasQuote = request?.status === 'quote_ready' && request?.quoted_amount != null
   const badgeClass = (request && STATUS_STYLES[request.status]) || 'bg-sand text-ink border-line'
 
@@ -221,6 +224,7 @@ export default function RequestDetail() {
                   <div className="text-xs text-muted">Preferred date</div>
                   <div className="mt-1 text-sm font-semibold text-ink">
                     {formatDate(request.preferred_date)}
+                    {request.preferred_date_end ? ` to ${formatDate(request.preferred_date_end)}` : ''}
                   </div>
                 </div>
                 <div>
@@ -234,6 +238,12 @@ export default function RequestDetail() {
               {error && (
                 <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
+                </div>
+              )}
+
+              {request.status === 'rejected' && (
+                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <span className="font-semibold">Anna rejected this request.</span> {request.rejection_reason}
                 </div>
               )}
 
@@ -345,30 +355,7 @@ export default function RequestDetail() {
 
                             {v.note && <p className="mt-1 text-sm text-muted">“{v.note}”</p>}
 
-                            {isAdmin && v.items && v.items.length > 0 && (
-                              <div className="mt-3 rounded-lg bg-sand/55 p-4 text-sm">
-                                <div className="space-y-1.5">
-                                  {v.items.map((item) => (
-                                    <div
-                                      key={item.item_id}
-                                      className="flex items-baseline justify-between gap-4 text-muted"
-                                    >
-                                      <span>{item.description}</span>
-                                      <span className="whitespace-nowrap text-ink">
-                                        {formatCurrency(item.amount)}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-
-                                <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2.5 font-semibold text-ink">
-                                  <span>
-                                    Total{v.estimated_window ? ` · ${v.estimated_window}` : ''}
-                                  </span>
-                                  <span>{formatCurrency(v.total_amount)}</span>
-                                </div>
-                              </div>
-                            )}
+                            {isAdmin && v.items && v.items.length > 0 && <QuoteBreakdown version={v} />}
                           </div>
                         )
                       })}
@@ -380,6 +367,20 @@ export default function RequestDetail() {
                 <div>
                   <h2 className="mb-5 font-serif text-xl font-semibold text-ink">Your request</h2>
 
+                  {request.notes && (
+                    <p className="mb-5 rounded-lg bg-sand/55 p-3 text-sm text-muted">“{request.notes}”</p>
+                  )}
+
+                  {request.photos?.length > 0 && (
+                    <div className="mb-5 grid grid-cols-3 gap-2">
+                      {request.photos.map((photo) => (
+                        <a key={photo.photo_id} href={photo.image_url} target="_blank" rel="noreferrer">
+                          <img src={photo.image_url} alt="Photo of the space" className="aspect-square w-full rounded-md object-cover" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="space-y-5">
                     {request.rooms?.map((room) => (
                       <div key={room.room_id} className="border-b border-line pb-4 last:border-b-0">
@@ -389,8 +390,8 @@ export default function RequestDetail() {
                         <div className="mt-0.5 text-sm text-muted">{room.flooring_label}</div>
                         <div className="mt-0.5 text-xs text-muted">
                           {[
-                            room.current_flooring,
-                            room.current_flooring ? 'Removal requested' : null,
+                            room.current_flooring ? `Currently ${room.current_flooring}` : null,
+                            room.removal_required ? 'Remove existing floor' : null,
                             room.pattern,
                           ]
                             .filter(Boolean)

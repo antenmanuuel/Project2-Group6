@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS Product (
   image_url        VARCHAR(255)  NULL,      -- photo path, e.g. /api/uploads/products/1716-123.jpg
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT chk_product_price CHECK (unit_price >= 0)
+  CONSTRAINT chk_product_price CHECK (unit_price >= 0),
+  CONSTRAINT chk_product_coverage CHECK (coverage_per_box IS NULL OR coverage_per_box > 0)
 );
 
 -- Client quote requests / projects
@@ -49,14 +50,30 @@ CREATE TABLE IF NOT EXISTS QuoteRequest (
   quote_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   client_id         INT UNSIGNED NOT NULL,
   service_address   VARCHAR(255) NOT NULL,
-  preferred_date    DATE NULL,
+  preferred_date    DATE NULL,         -- preferred installation date, or the start of a date range
+  preferred_date_end DATE NULL,        -- end of the date range (empty for a single date)
   budget            DECIMAL(10, 2) NULL,
-  status            ENUM('pending_review', 'quote_ready', 'accepted', 'completed', 'declined') NOT NULL DEFAULT 'pending_review',
+  notes             TEXT NULL,         -- the client's notes for the whole project
+  -- declined = the client rejected/canceled it; rejected = Anna rejected it (rejection_reason says why)
+  status            ENUM('pending_review', 'quote_ready', 'accepted', 'completed', 'declined', 'rejected') NOT NULL DEFAULT 'pending_review',
   quoted_amount     DECIMAL(10, 2) NULL,
   admin_notes       TEXT NULL,
+  rejection_reason  TEXT NULL,
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_quote_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+  CONSTRAINT fk_quote_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_request_budget CHECK (budget IS NULL OR budget >= 0),
+  CONSTRAINT chk_request_quoted CHECK (quoted_amount IS NULL OR quoted_amount >= 0),
+  CONSTRAINT chk_request_dates CHECK (preferred_date_end IS NULL OR preferred_date_end >= preferred_date)
+);
+
+-- Up to 5 photos per request (the 5 limit is checked by the server)
+CREATE TABLE IF NOT EXISTS RequestPhoto (
+  photo_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  image_url         VARCHAR(255) NOT NULL,  -- e.g. /api/uploads/requests/1716-123.jpg
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_photo_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE
 );
 
 -- Rooms included in a quote request
@@ -70,10 +87,13 @@ CREATE TABLE IF NOT EXISTS QuoteRoom (
   width_ft          DECIMAL(8, 2) NULL,
   total_area        DECIMAL(10, 2) NOT NULL,
   current_flooring  VARCHAR(100) NULL,
+  removal_required  BOOLEAN NOT NULL DEFAULT FALSE,  -- does the existing floor need to be removed?
   pattern           VARCHAR(50) NOT NULL DEFAULT 'Straight',
   notes             TEXT NULL,
   CONSTRAINT fk_room_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
-  CONSTRAINT fk_room_product FOREIGN KEY (product_id) REFERENCES Product(product_id) ON DELETE SET NULL
+  CONSTRAINT fk_room_product FOREIGN KEY (product_id) REFERENCES Product(product_id) ON DELETE SET NULL,
+  CONSTRAINT chk_room_area CHECK (total_area > 0),
+  CONSTRAINT chk_room_size CHECK ((length_ft IS NULL OR length_ft > 0) AND (width_ft IS NULL OR width_ft > 0))
 );
 
 -- Installation orders created once a quote is accepted
@@ -82,10 +102,16 @@ CREATE TABLE IF NOT EXISTS InstallOrder (
   quote_id          INT UNSIGNED NOT NULL,
   client_id         INT UNSIGNED NOT NULL,
   scheduled_date    DATE NULL,
-  status            ENUM('scheduled', 'in_progress', 'completed') NOT NULL DEFAULT 'scheduled',
-  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status            ENUM('scheduled', 'in_progress', 'completed', 'canceled') NOT NULL DEFAULT 'scheduled',
+  used_sqft         DECIMAL(10, 2) NULL,  -- actual material used, entered when Anna marks the job complete
+  started_at        TIMESTAMP NULL,       -- actual installation date
+  completed_at      TIMESTAMP NULL,       -- project completion date
+  completion_notes  TEXT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when the client accepted the quote
   CONSTRAINT fk_order_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
-  CONSTRAINT fk_order_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+  CONSTRAINT fk_order_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_order_used CHECK (used_sqft IS NULL OR used_sqft >= 0),
+  CONSTRAINT chk_order_dates CHECK (completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at)
 );
 
 -- Client invoices / bill
@@ -94,16 +120,21 @@ CREATE TABLE IF NOT EXISTS Bill (
   quote_id          INT UNSIGNED NOT NULL,
   client_id         INT UNSIGNED NOT NULL,
   amount            DECIMAL(10, 2) NOT NULL,
-  status            ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid',
+  status            ENUM('unpaid', 'paid', 'disputed') NOT NULL DEFAULT 'unpaid',
   paid_at           TIMESTAMP NULL,
+  -- The card used to pay, entered on the Pay bill form. Only the last 4 digits are kept, never the full number or CVV.
+  card_name         VARCHAR(100) NULL,
+  card_brand        VARCHAR(20)  NULL,
+  card_last4        CHAR(4)      NULL,
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_bill_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
-  CONSTRAINT fk_bill_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE
+  CONSTRAINT fk_bill_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_bill_amount CHECK (amount >= 0)
 );
 
 CREATE TABLE IF NOT EXISTS BillEvent (
   event_id INT AUTO_INCREMENT PRIMARY KEY,
-  bill_id INT NOT NULL,
+  bill_id INT UNSIGNED NOT NULL,
   event_type ENUM('issued', 'revised', 'reply', 'disputed', 'paid') NOT NULL,
   version_number INT NULL,
   amount DECIMAL(10, 2) NULL,
@@ -113,7 +144,8 @@ CREATE TABLE IF NOT EXISTS BillEvent (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_bill_event_bill
     FOREIGN KEY (bill_id) REFERENCES Bill(bill_id)
-    ON DELETE CASCADE
+    ON DELETE CASCADE,
+  CONSTRAINT chk_bill_event_amount CHECK (amount IS NULL OR amount >= 0)
 );
 
 
@@ -127,16 +159,25 @@ CREATE TABLE IF NOT EXISTS QuoteVersion (
   sender_name       VARCHAR(100) NOT NULL,
   note              TEXT NULL,
   estimated_window  VARCHAR(100) NULL,
+  -- Extra material for cutting and waste, e.g. 10 means 10%. Only Anna's quotes have one.
+  waste_pct         DECIMAL(5, 2) NULL CHECK (waste_pct BETWEEN 0 AND 100),
   total_amount      DECIMAL(10, 2) NULL,
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_version_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE
+  CONSTRAINT fk_version_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT chk_version_total CHECK (total_amount IS NULL OR total_amount >= 0)
 );
 
 -- Stores itemized line items for each admin quote version
 CREATE TABLE IF NOT EXISTS QuoteLineItem (
   item_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   version_id        INT UNSIGNED NOT NULL,
+  -- What the line is for, so the quote can show material, labor and other costs separately.
+  category          ENUM('material', 'removal', 'labor', 'underlayment', 'trim', 'stairs', 'delivery', 'other', 'discount')
+                    NOT NULL DEFAULT 'other',
   description       VARCHAR(255) NOT NULL,
-  amount            DECIMAL(10, 2) NOT NULL,
-  CONSTRAINT fk_item_version FOREIGN KEY (version_id) REFERENCES QuoteVersion(version_id) ON DELETE CASCADE
+  quantity          DECIMAL(10, 2) NULL,  -- e.g. square feet of material
+  amount            DECIMAL(10, 2) NOT NULL,  -- discounts are negative, everything else is 0 or more
+  CONSTRAINT fk_item_version FOREIGN KEY (version_id) REFERENCES QuoteVersion(version_id) ON DELETE CASCADE,
+  CONSTRAINT chk_item_quantity CHECK (quantity IS NULL OR quantity >= 0),
+  CONSTRAINT chk_item_amount CHECK ((category = 'discount' AND amount <= 0) OR (category <> 'discount' AND amount >= 0))
 );

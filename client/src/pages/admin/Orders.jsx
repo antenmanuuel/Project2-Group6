@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/client'
+import ActionDialog from '../../components/ActionDialog'
+import CompleteOrderDialog from './CompleteOrderDialog'
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
@@ -37,6 +39,9 @@ export default function Orders() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [updatingId, setUpdatingId] = useState(null)
+  const [cancelTarget, setCancelTarget] = useState(null) // order waiting for the "Cancel order?" dialog
+  const [completeTarget, setCompleteTarget] = useState(null) // order waiting for the "Mark complete" dialog
+  const [startTarget, setStartTarget] = useState(null) // order waiting for the "Start installation" dialog
 
   async function fetchOrders() {
     setLoading(true)
@@ -66,34 +71,15 @@ export default function Orders() {
     })
   }
 
-  async function updateOrderStatus(order, nextStatus) {
-    let usedSqft = undefined
-    if (nextStatus === 'completed') {
-      const defaultEst = Math.round(Number(order.total_sqft || 0) * 1.1)
-      const input = window.prompt(
-        `Confirm actual material used (sq ft) for ${order.order_code} (${order.client_name}):`,
-        defaultEst > 0 ? String(defaultEst) : '',
-      )
-      if (input === null) return
-      if (input.trim() !== '') {
-        const parsed = Number(input)
-        if (!Number.isFinite(parsed) || parsed < 0) {
-          setError('Please enter a valid number for sq ft used.')
-          return
-        }
-        usedSqft = parsed
-      }
-    } else if (nextStatus === 'canceled') {
-      if (!window.confirm(`Cancel installation order ${order.order_code}?`)) return
-    }
-
+  // `details` carries the dates, material, notes and bill amount Anna entered in the dialog.
+  async function updateOrderStatus(order, nextStatus, details = {}) {
     setUpdatingId(order.order_id)
     setError('')
     try {
-      await api.patch(`/admin/orders/${order.order_id}/status`, {
-        status: nextStatus,
-        used_sqft: usedSqft,
-      })
+      await api.patch(`/admin/orders/${order.order_id}/status`, { status: nextStatus, ...details })
+      setCancelTarget(null)
+      setCompleteTarget(null)
+      setStartTarget(null)
       await fetchOrders()
     } catch (err) {
       setError(err.response?.data?.error || 'Could not update order status.')
@@ -152,7 +138,7 @@ export default function Orders() {
         <div className="space-y-4">
           {visibleOrders.map((order) => {
             const totalSqft = Number(order.total_sqft || 0)
-            const estWithWaste = Math.round(totalSqft * 1.1)
+            const estWithWaste = Math.round(totalSqft * (1 + Number(order.waste_pct ?? 10) / 100))
             const badgeClass = STATUS_STYLES[order.status] || 'bg-sand text-ink border-line'
             const scheduleLabel =
               order.scheduled_window ||
@@ -196,7 +182,7 @@ export default function Orders() {
                     </p>
                   )}
 
-                  {order.status === 'completed' && (order.started_at || order.completed_at) && (
+                  {(order.started_at || order.completed_at) && (
                     <p className="text-xs text-muted">
                       {[
                         order.started_at ? `Installed ${formatDate(order.started_at)}` : null,
@@ -205,6 +191,9 @@ export default function Orders() {
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
+                  )}
+                  {order.completion_notes && (
+                    <p className="text-xs text-muted">Notes: “{order.completion_notes}”</p>
                   )}
                 </div>
 
@@ -215,7 +204,11 @@ export default function Orders() {
                       <button
                         type="button"
                         disabled={updatingId === order.order_id}
-                        onClick={() => updateOrderStatus(order, 'in_progress')}
+                        onClick={() => {
+                          const now = new Date()
+                          const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+                          setStartTarget({ order, today })
+                        }}
                         className="cursor-pointer rounded-md border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink transition hover:bg-sand/50 disabled:opacity-50"
                       >
                         Start installation
@@ -223,7 +216,7 @@ export default function Orders() {
                       <button
                         type="button"
                         disabled={updatingId === order.order_id}
-                        onClick={() => updateOrderStatus(order, 'completed')}
+                        onClick={() => setCompleteTarget(order)}
                         className="cursor-pointer rounded-md bg-espresso px-3.5 py-2 text-xs font-medium text-cream transition hover:bg-espresso-dark disabled:opacity-50"
                       >
                         Mark complete
@@ -231,7 +224,7 @@ export default function Orders() {
                       <button
                         type="button"
                         disabled={updatingId === order.order_id}
-                        onClick={() => updateOrderStatus(order, 'canceled')}
+                        onClick={() => setCancelTarget(order)}
                         className="cursor-pointer rounded-md border border-red-200 bg-white px-3.5 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50"
                       >
                         Cancel
@@ -244,7 +237,7 @@ export default function Orders() {
                       <button
                         type="button"
                         disabled={updatingId === order.order_id}
-                        onClick={() => updateOrderStatus(order, 'completed')}
+                        onClick={() => setCompleteTarget(order)}
                         className="cursor-pointer rounded-md bg-espresso px-3.5 py-2 text-xs font-medium text-cream transition hover:bg-espresso-dark disabled:opacity-50"
                       >
                         Mark complete
@@ -252,7 +245,7 @@ export default function Orders() {
                       <button
                         type="button"
                         disabled={updatingId === order.order_id}
-                        onClick={() => updateOrderStatus(order, 'canceled')}
+                        onClick={() => setCancelTarget(order)}
                         className="cursor-pointer rounded-md border border-red-200 bg-white px-3.5 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50"
                       >
                         Cancel
@@ -277,6 +270,41 @@ export default function Orders() {
             )
           })}
         </div>
+      )}
+
+      {completeTarget && (
+        <CompleteOrderDialog
+          order={completeTarget}
+          busy={updatingId === completeTarget.order_id}
+          onConfirm={(details) => updateOrderStatus(completeTarget, 'completed', details)}
+          onCancel={() => setCompleteTarget(null)}
+        />
+      )}
+
+      {startTarget && (
+        <ActionDialog
+          title={`Start ${startTarget.order.order_code}?`}
+          message={`Record the day installation started for ${startTarget.order.client_name}.`}
+          inputLabel="Actual installation date"
+          inputType="date"
+          defaultValue={startTarget.today}
+          confirmLabel="Start installation"
+          busy={updatingId === startTarget.order.order_id}
+          onConfirm={(installedOn) => updateOrderStatus(startTarget.order, 'in_progress', { installed_on: installedOn })}
+          onCancel={() => setStartTarget(null)}
+        />
+      )}
+
+      {cancelTarget && (
+        <ActionDialog
+          title={`Cancel ${cancelTarget.order_code}?`}
+          message={`The installation for ${cancelTarget.client_name} will be canceled.`}
+          confirmLabel="Cancel order"
+          danger
+          busy={updatingId === cancelTarget.order_id}
+          onConfirm={() => updateOrderStatus(cancelTarget, 'canceled')}
+          onCancel={() => setCancelTarget(null)}
+        />
       )}
     </div>
   )

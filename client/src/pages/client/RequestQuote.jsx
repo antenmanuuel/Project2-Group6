@@ -127,6 +127,8 @@ function RequestQuote() {
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const errors = validate({ serviceAddress, preferredDate, preferredDateEnd, budget, notes, rooms }, today);
+  // Sum of every room's area (rooms without a valid area yet count as 0).
+  const totalArea = rooms.reduce((sum, room) => sum + (Number(room.totalArea) > 0 ? Number(room.totalArea) : 0), 0);
   const errorFor = (name) => (submitted || touched[name] ? errors[name] : undefined);
   const touch = (name) => () => setTouched((prev) => ({ ...prev, [name]: true }));
   // Props for an input: red border and screen-reader link when it has an error, and marks it touched on blur.
@@ -491,9 +493,22 @@ function RequestQuote() {
               ))}
             </datalist>
 
-            <button type="button" className="rq-add-room-btn" onClick={addRoom}>
-              + Add another room
-            </button>
+            <div className="rq-rooms-footer">
+              <button type="button" className="rq-add-room-btn" onClick={addRoom}>
+                + Add another room
+              </button>
+              {/* Spec: the total requested floor area across all rooms, updated as the client types. */}
+              <p className="rq-total-area" aria-live="polite">
+                {totalArea > 0 ? (
+                  <>
+                    Total floor area: <strong>{totalArea.toLocaleString('en-US')} sq ft</strong> across{' '}
+                    {rooms.length} room{rooms.length === 1 ? '' : 's'}
+                  </>
+                ) : (
+                  "Enter each room's size to see the total floor area."
+                )}
+              </p>
+            </div>
           </section>
 
           <div className="rq-actions">

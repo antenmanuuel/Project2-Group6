@@ -157,10 +157,18 @@ router.post('/quotes', async (req, res, next) => {
   if (!serviceAddress?.trim() || !Array.isArray(rooms) || rooms.length === 0) {
     return res.status(400).json({ error: 'Service address and at least one room are required.' })
   }
+  const now = new Date()
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10) // local date
+  if (preferredDate && preferredDate < today) {
+    return res.status(400).json({ error: 'The preferred installation date cannot be in the past.' })
+  }
   if (preferredDateEnd && (!preferredDate || preferredDateEnd < preferredDate)) {
     return res.status(400).json({ error: 'The end of the date range must be on or after its start.' })
   }
-  if (budget !== null && budget !== undefined && budget !== '' && !(Number(budget) >= 0)) {
+  if (!preferredDate) {
+    return res.status(400).json({ error: 'A preferred installation date is required.' })
+  }
+  if (!(Number(budget) > 0)) {
     return res.status(400).json({ error: 'Budget must be a positive amount.' })
   }
 

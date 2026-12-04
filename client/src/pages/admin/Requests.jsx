@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 
 const API_URL = '/api/admin/requests'
 
@@ -9,6 +10,7 @@ const STATUS_FILTERS = [
   { key: 'accepted', label: 'Accepted' },
   { key: 'completed', label: 'Completed' },
   { key: 'declined', label: 'Declined' },
+  { key: 'rejected', label: 'Rejected' },
 ]
 
 const STATUS_LABELS = {
@@ -17,6 +19,7 @@ const STATUS_LABELS = {
   accepted: 'Accepted',
   completed: 'Completed',
   declined: 'Declined',
+  rejected: 'Rejected',
 }
 
 const STATUS_STYLES = {
@@ -25,6 +28,7 @@ const STATUS_STYLES = {
   accepted: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   completed: 'bg-sand text-ink border-line',
   declined: 'bg-red-50 text-red-700 border-red-200',
+  rejected: 'bg-red-50 text-red-700 border-red-200',
 }
 
 export default function Requests() {
@@ -153,9 +157,9 @@ export default function Requests() {
                 return (
                   <tr key={r.request_id} className="align-middle transition hover:bg-sand/25">
                     <td className="px-5 py-4">
-                      <div className="font-medium text-ink">
+                      <Link to={`/admin/requests/${r.request_id}`} className="font-medium text-ink hover:text-copper hover:underline">
                         {r.request_code || `R-${r.request_id}`}
-                      </div>
+                      </Link>
                       <div className="mt-0.5 text-xs text-muted">
                         {formatDate(r.created_at)}
                       </div>
@@ -170,6 +174,9 @@ export default function Requests() {
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap text-ink">
                       {formatDate(r.preferred_date)}
+                      {r.preferred_date_end && (
+                        <span className="block text-xs text-muted">to {formatDate(r.preferred_date_end)}</span>
+                      )}
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
                       <span

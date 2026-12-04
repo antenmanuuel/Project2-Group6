@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import api from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import Icon from '../../components/Icon'
 import ActionDialog from '../../components/ActionDialog'
 import PayBillDialog from './PayBillDialog'
 
@@ -37,6 +38,15 @@ const STATUS_META = {
 function formatDate(value) {
   if (!value) return ''
   return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// Photo of the project's floor from the catalog; a plain tile when the product has no photo.
+function FloorThumb({ src, className }) {
+  return src ? (
+    <img src={src} alt="" className={`${className} shrink-0 rounded-lg object-cover`} />
+  ) : (
+    <div className={`${className} shrink-0 rounded-lg border border-line bg-sand`} />
+  )
 }
 
 function ClientDashboard() {
@@ -108,9 +118,10 @@ function ClientDashboard() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-ink hover:text-copper"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-ink hover:text-copper"
           >
-            <span aria-hidden="true">↪</span> Log out
+            <Icon name="logout" />
+            Log out
           </button>
         </div>
       </header>
@@ -128,28 +139,41 @@ function ClientDashboard() {
 
           <Link
             to="/request-quote"
-            className="inline-flex items-center justify-center rounded-md bg-espresso px-5 py-2.5 text-sm font-medium text-white hover:bg-espresso-dark"
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-espresso px-5 py-2.5 text-sm font-medium text-white hover:bg-espresso-dark"
           >
-            + Request a quote
+            <Icon name="plus" />
+            Request a quote
           </Link>
         </section>
 
         {/* 4 Summary Metrics */}
         <section className="mt-8 grid grid-cols-2 gap-6 border-y border-line py-6 lg:grid-cols-4">
           <div>
-            <p className="text-xs text-muted sm:text-sm">📋 Quotes to review</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+              <Icon name="quote" className="h-4 w-4 text-copper" />
+              Quotes to review
+            </p>
             <p className="mt-2 font-serif text-3xl font-medium">{stats.quotesToReview}</p>
           </div>
           <div>
-            <p className="text-xs text-muted sm:text-sm">📅 Upcoming installations</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+              <Icon name="calendar" className="h-4 w-4 text-copper" />
+              Upcoming installations
+            </p>
             <p className="mt-2 font-serif text-3xl font-medium">{stats.upcomingInstallations}</p>
           </div>
           <div>
-            <p className="text-xs text-muted sm:text-sm">🧾 Balance due</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+              <Icon name="receipt" className="h-4 w-4 text-copper" />
+              Balance due
+            </p>
             <p className="mt-2 font-serif text-3xl font-medium">{money.format(stats.balanceDue)}</p>
           </div>
           <div>
-            <p className="text-xs text-muted sm:text-sm">✓ Completed projects</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+              <Icon name="done" className="h-4 w-4 text-copper" />
+              Completed projects
+            </p>
             <p className="mt-2 font-serif text-3xl font-medium">{stats.completedProjects}</p>
           </div>
         </section>
@@ -166,7 +190,7 @@ function ClientDashboard() {
                   className="flex items-center justify-between gap-4 rounded-xl border border-line bg-white/80 p-4 transition hover:border-espresso/40 hover:bg-white"
                 >
                   <div className="flex items-center gap-4">
-                    <div className="h-16 w-16 shrink-0 rounded-lg bg-gradient-to-br from-amber-900 via-stone-700 to-stone-900" />
+                    <FloorThumb src={item.image} className="h-16 w-16" />
                     <div>
                       <div className="text-xs text-muted">
                         Quote ready · {item.code}
@@ -179,7 +203,10 @@ function ClientDashboard() {
                       </div>
                     </div>
                   </div>
-                  <span className="text-sm text-muted">↗</span>
+                  <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-espresso">
+                    Review quote
+                    <Icon name="arrow" className="h-3.5 w-3.5" />
+                  </span>
                 </Link>
               ))}
               {billsDue.map((bill) => (
@@ -194,7 +221,10 @@ function ClientDashboard() {
                     <div className="mt-0.5 font-serif text-lg font-semibold text-ink">Project {bill.quoteCode}</div>
                     <div className="mt-0.5 text-sm text-ink">{money.format(bill.amount)}</div>
                   </div>
-                  <span className="text-sm text-muted">↓</span>
+                  <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-espresso">
+                    Pay bill
+                    <Icon name="arrow" className="h-3.5 w-3.5" />
+                  </span>
                 </button>
               ))}
             </div>
@@ -236,7 +266,7 @@ function ClientDashboard() {
 
             {filteredProjects.length === 0 ? (
               <div className="mt-4 rounded-xl border border-dashed border-line bg-[#fffcf7] p-8 text-center text-sm text-muted">
-                No projects yet. Click <strong>+ Request a quote</strong> to get started.
+                No projects yet. Click <strong>Request a quote</strong> to get started.
               </div>
             ) : (
               <div className="mt-4 space-y-3">
@@ -249,7 +279,7 @@ function ClientDashboard() {
                       className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-[#fffcf7] p-4 transition hover:border-espresso/40"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="h-14 w-14 shrink-0 rounded-lg bg-gradient-to-br from-amber-900 via-stone-700 to-stone-900" />
+                        <FloorThumb src={proj.image} className="h-14 w-14" />
                         <div>
                           <p className="text-xs text-muted">
                             {proj.code} · {proj.material} ({proj.totalSqFt} sq ft)

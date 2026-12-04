@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import Icon from '../../components/Icon'
 import QuoteBreakdown from '../../components/QuoteBreakdown'
 
 const STATUS_LABELS = {
@@ -169,9 +170,10 @@ export default function RequestDetail() {
 
           <button
             onClick={handleLogout}
-            className="cursor-pointer text-sm text-muted transition hover:text-ink"
+            className="inline-flex cursor-pointer items-center gap-2 text-sm text-muted transition hover:text-ink"
           >
-            ↪ Log out
+            <Icon name="logout" />
+            Log out
           </button>
         </div>
       </header>
@@ -255,16 +257,18 @@ export default function RequestDetail() {
                       <button
                         onClick={handleAccept}
                         disabled={submitting}
-                        className="cursor-pointer rounded-md bg-espresso px-4 py-2 text-sm font-medium text-cream transition hover:bg-espresso-dark disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 cursor-pointer rounded-md bg-espresso px-4 py-2 text-sm font-medium text-cream transition hover:bg-espresso-dark disabled:opacity-50"
                       >
-                        ✓ Accept quote
+                        <Icon name="check" />
+                        Accept quote
                       </button>
                       <button
                         onClick={() => setShowCounterForm((prev) => !prev)}
                         disabled={submitting}
-                        className="cursor-pointer rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-sand/50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 cursor-pointer rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-sand/50 disabled:opacity-50"
                       >
-                        💬 Counterproposal
+                        <Icon name="message" />
+                        Counterproposal
                       </button>
                       <button
                         onClick={() => handleDecline('Are you sure you want to reject this quote?')}
@@ -279,9 +283,10 @@ export default function RequestDetail() {
                   <button
                     onClick={() => handleDecline('Are you sure you want to cancel this request?')}
                     disabled={submitting}
-                    className="cursor-pointer px-2 py-2 text-sm text-muted transition hover:text-ink disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 cursor-pointer px-2 py-2 text-sm text-muted transition hover:text-ink disabled:opacity-50"
                   >
-                    ✕ Cancel request
+                    <Icon name="close" />
+                    Cancel request
                   </button>
                 </div>
               )}

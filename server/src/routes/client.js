@@ -34,6 +34,7 @@ router.get('/dashboard', async (req, res, next) => {
          q.created_at,
          (SELECT r1.room_name FROM QuoteRoom r1 WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_room,
          (SELECT r1.flooring_label FROM QuoteRoom r1 WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_material,
+         (SELECT p.image_url FROM QuoteRoom r1 JOIN Product p ON p.product_id = r1.product_id WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_image,
          SUM(r.total_area) AS total_sqft,
          COUNT(r.room_id) AS room_count
        FROM QuoteRequest q
@@ -95,6 +96,7 @@ router.get('/dashboard', async (req, res, next) => {
       code: `R-${1000 + row.quote_id}`,
       room: row.room_count > 1 ? `${row.primary_room} (+${row.room_count - 1} more)` : row.primary_room || 'Project',
       material: row.primary_material || 'Flooring',
+      image: row.primary_image, // photo of the first room's floor
       totalSqFt: Number(row.total_sqft || 0),
       status: row.status,
       amount: row.quoted_amount !== null ? Number(row.quoted_amount) : null,

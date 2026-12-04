@@ -10,6 +10,7 @@ import ComingSoon from './pages/admin/ComingSoon'
 import Overview from './pages/admin/Overview'
 import Home from './pages/Home'
 import Login from './pages/Login'
+import ProductDetail from './pages/ProductDetail'
 import NotFound from './pages/NotFound'
 import Register from './pages/Register'
 import ClientDashboard from './pages/client/ClientDashboard'
@@ -23,6 +24,7 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/materials/:id" element={<ProductDetail />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/account" element={<ClientDashboard />} />

@@ -81,6 +81,17 @@
   border-color: #462b1b;
 }
 
+.rq-field .rq-invalid,
+.rq-field .rq-invalid:focus {
+  border-color: #c0392b;
+}
+
+.rq-field-error {
+  color: #a8281c;
+  font-size: 0.8rem;
+  margin-top: 0.35rem;
+}
+
 .rq-row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

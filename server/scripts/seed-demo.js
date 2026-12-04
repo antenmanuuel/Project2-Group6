@@ -30,6 +30,25 @@ const PRODUCTS = [
   ['Plush carpet', 'Carpet', 'Mohawk', 'Plush nylon', 'Beige', 3.25, '12 ft roll', null, 'plush-carpet.jpg'],
   ['Strand bamboo', 'Bamboo', 'Cali', 'Strand-woven bamboo', 'Mocha', 6.0, '5.4" x 72"', 23.3, 'strand-bamboo.jpg'],
 ]
+// Shown on each material's page on the website.
+const DESCRIPTIONS = {
+  'Solid oak hardwood':
+    'Classic 3/4" solid oak with a natural finish. It can be sanded and refinished many times, so it lasts for decades. Best for living rooms, bedrooms and hallways on or above ground level.',
+  'Engineered oak':
+    'A real oak top layer over a stable plywood core, so it handles changes in humidity better than solid wood. A good choice for basements, over concrete and with radiant heat.',
+  'Classic oak laminate':
+    'A durable 12 mm laminate with a realistic light oak look. Scratch resistant and easy to clean, which makes it a budget friendly choice for busy homes with kids and pets.',
+  'Luxury vinyl plank':
+    '100% waterproof vinyl plank with a gray oak look. Quiet and comfortable underfoot, and ideal for kitchens, bathrooms, laundry rooms and basements.',
+  'Ceramic tile 12" x 12"':
+    'Glazed white ceramic tile that resists water and stains. A classic, easy to clean choice for bathrooms, kitchens and entryways.',
+  'Porcelain tile 12" x 24"':
+    'Dense, matte charcoal porcelain in a modern large format. Harder and less porous than ceramic, so it works in high traffic areas, wet rooms and around fireplaces.',
+  'Plush carpet':
+    'Soft, stain resistant nylon carpet in a warm beige. Adds comfort and quiet to bedrooms, family rooms and stairs. Sold by the square foot from a 12 ft roll.',
+  'Strand bamboo':
+    'Strand-woven bamboo that is harder than most hardwoods and made from a fast growing, renewable plant. A durable, eco friendly choice for living areas and bedrooms.',
+}
 const IMAGES_DIR = fileURLToPath(new URL('./demo-images/', import.meta.url))
 const UPLOADS_DIR = fileURLToPath(new URL('../uploads/products/', import.meta.url))
 
@@ -148,10 +167,16 @@ async function main() {
       const [result] = await db.execute(
         `INSERT INTO Product (name, category, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box, description)
          VALUES (?, ?, ?, ?, ?, ?, 'sq ft', ?, ?, ?)`,
-        [name, category, manufacturer, style, color, price, dimensions, coverage, `${style} from ${manufacturer}.`],
+        [name, category, manufacturer, style, color, price, dimensions, coverage, DESCRIPTIONS[name]],
       )
       productId = result.insertId
     }
+    // Fill in the description if it's empty or still the old one-line placeholder; Anna's own text is kept.
+    await db.execute('UPDATE Product SET description = ? WHERE product_id = ? AND (description IS NULL OR description = ?)', [
+      DESCRIPTIONS[name],
+      productId,
+      `${style} from ${manufacturer}.`,
+    ])
     if (photo) {
       // Served the same way as photos Anna uploads on the Products page.
       copyFileSync(IMAGES_DIR + photo, UPLOADS_DIR + `demo-${photo}`)

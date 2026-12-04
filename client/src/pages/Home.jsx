@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import api from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import heroImage from '../assets/hero-living-room.jpg'
@@ -30,6 +30,12 @@ function Home() {
       .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [])
+
+  // Coming back from a material's page ("/#materials"): scroll to the materials once they've loaded.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!loading && hash === '#materials') document.getElementById('materials')?.scrollIntoView()
+  }, [loading, hash])
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -93,10 +99,14 @@ function Home() {
             ) : (
               <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 {products.map((product) => (
-                  <li key={product.product_id} className="overflow-hidden rounded-md border border-line bg-white">
-                    <div className="aspect-square bg-cream">
+                  <li key={product.product_id}>
+                    <Link
+                      to={`/materials/${product.product_id}`}
+                      className="group block h-full overflow-hidden rounded-md border border-line bg-white transition hover:border-ink/30 hover:shadow-md"
+                    >
+                    <div className="aspect-square overflow-hidden bg-cream">
                       {product.image_url ? (
-                        <img src={product.image_url} alt={product.name} className="h-full w-full object-cover" />
+                        <img src={product.image_url} alt={product.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                       ) : (
                         <div className="flex h-full items-center justify-center text-xs text-muted">Photo coming soon</div>
                       )}
@@ -108,7 +118,9 @@ function Home() {
                         <span className="text-xl font-semibold text-ink">{price.format(product.unit_price)}</span> /{' '}
                         {product.pricing_unit}
                       </p>
+                      <p className="mt-3 text-xs font-medium text-espresso group-hover:underline">View details →</p>
                     </div>
+                    </Link>
                   </li>
                 ))}
               </ul>

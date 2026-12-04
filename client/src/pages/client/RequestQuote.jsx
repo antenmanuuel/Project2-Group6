@@ -1,12 +1,80 @@
 import { useEffect, useState } from 'react';
 import './RequestQuote.css';
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import api from '../../api/client'
 
 const PATTERN_OPTIONS = ['Straight', 'Diagonal', 'Herringbone', 'Chevron', 'Brick / Offset', 'Other'];
 const ROOM_SUGGESTIONS = ['Living room', 'Kitchen', 'Bedroom', 'Bathroom', 'Hallway', 'Basement', 'Stairs'];
 const MAX_PHOTOS = 5;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_FEET = 1000;
+const MAX_AREA = 100000;
+const MAX_BUDGET = 1000000;
+const MAX_NOTES = 1000;
+const MAX_ROOM_NOTES = 500;
+
+// Today as YYYY-MM-DD in the local time zone (toISOString alone would use UTC).
+const localToday = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
+// Every rule for the form, one message per field. Room fields are keyed "<room id>.<field>".
+function validate({ serviceAddress, preferredDate, preferredDateEnd, budget, notes, rooms }, today) {
+  const errors = {};
+  const address = serviceAddress.trim();
+  if (!address) errors.serviceAddress = 'Service address is required.';
+  else if (address.length > 255) errors.serviceAddress = 'Keep the address under 255 characters.';
+  else if (!/\d/.test(address) || !/[a-z]{2}/i.test(address)) errors.serviceAddress = 'Enter a street number and street name.';
+
+  if (!preferredDate) errors.preferredDate = 'Pick a preferred installation date.';
+  else if (preferredDate < today) errors.preferredDate = 'Pick today or a later date.';
+  if (preferredDateEnd) {
+    if (!preferredDate) errors.preferredDateEnd = 'Pick a start date first.';
+    else if (preferredDateEnd < preferredDate) errors.preferredDateEnd = 'Must be on or after the start date.';
+  }
+
+  const amount = Number(budget);
+  if (budget === '') errors.budget = 'Enter your budget.';
+  else if (!(amount > 0)) errors.budget = 'Enter an amount greater than $0.';
+  else if (amount > MAX_BUDGET) errors.budget = `Enter an amount up to $${MAX_BUDGET.toLocaleString('en-US')}.`;
+
+  if (notes.length > MAX_NOTES) errors.notes = `Keep notes under ${MAX_NOTES} characters (now ${notes.length}).`;
+
+  for (const room of rooms) {
+    const key = (field) => `${room.id}.${field}`;
+    const name = room.roomName.trim();
+    if (!name) errors[key('roomName')] = 'Room name is required.';
+    else if (name.length > 100) errors[key('roomName')] = 'Keep the room name under 100 characters.';
+
+    if (!room.productId) errors[key('productId')] = 'Choose a flooring product.';
+
+    for (const field of ['length', 'width']) {
+      const feet = Number(room[field]);
+      if (room[field] !== '' && !(feet > 0 && feet <= MAX_FEET)) errors[key(field)] = `Enter a size from 0.1 to ${MAX_FEET} ft.`;
+    }
+    // Length and width go together: one without the other can't give an area.
+    if (room.length !== '' && room.width === '' && !errors[key('length')]) errors[key('width')] = 'Enter the width too.';
+    if (room.width !== '' && room.length === '' && !errors[key('width')]) errors[key('length')] = 'Enter the length too.';
+
+    const area = Number(room.totalArea);
+    if (room.totalArea === '') errors[key('totalArea')] = 'Enter the length and width, or the total area.';
+    else if (!(area > 0 && area <= MAX_AREA)) errors[key('totalArea')] = `Enter an area from 1 to ${MAX_AREA.toLocaleString('en-US')} sq ft.`;
+
+    const current = room.currentFlooring.trim();
+    if (room.removalRequired && !current) errors[key('currentFlooring')] = 'Tell us which floor to remove.';
+    else if (current.length > 100) errors[key('currentFlooring')] = 'Keep this under 100 characters.';
+
+    if (room.pattern === 'Other' && !room.notes.trim()) errors[key('notes')] = 'Describe the pattern you want.';
+    else if (room.notes.length > MAX_ROOM_NOTES) errors[key('notes')] = `Keep room notes under ${MAX_ROOM_NOTES} characters.`;
+  }
+  return errors;
+}
+
+// Red message under a field.
+function FieldError({ message }) {
+  return message ? <small className="rq-field-error">{message}</small> : null;
+}
 
 const createEmptyRoom = () => ({
   id: crypto.randomUUID(),
@@ -23,6 +91,8 @@ const createEmptyRoom = () => ({
 
 function RequestQuote() {
   const navigate = useNavigate()
+  // Coming from a material's page (?product=ID) picks that floor for the first room.
+  const [searchParams] = useSearchParams()
   const onBack = () => navigate('/account')
   // Flooring choices come from Anna's product catalog.
   const [products, setProducts] = useState([])
@@ -42,9 +112,23 @@ function RequestQuote() {
   const [budget, setBudget] = useState('');
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
-  const [rooms, setRooms] = useState([createEmptyRoom()]);
+  const [rooms, setRooms] = useState(() => [{ ...createEmptyRoom(), productId: searchParams.get('product') ?? '' }]);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // from the server
+  const [photoError, setPhotoError] = useState('');
+  const [today] = useState(localToday);
+  // A field shows its error once the client leaves it, or for every field after pressing Submit.
+  const [touched, setTouched] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const errors = validate({ serviceAddress, preferredDate, preferredDateEnd, budget, notes, rooms }, today);
+  const errorFor = (name) => (submitted || touched[name] ? errors[name] : undefined);
+  const touch = (name) => () => setTouched((prev) => ({ ...prev, [name]: true }));
+  // Props for an input: red border and screen-reader flag when it has an error, and marks it touched on blur.
+  const check = (name) => ({
+    className: errorFor(name) ? 'rq-invalid' : undefined,
+    'aria-invalid': errorFor(name) ? true : undefined,
+    onBlur: touch(name),
+  });
 
   const updateRoom = (id, field, value) => {
     setRooms((prev) =>
@@ -66,15 +150,16 @@ function RequestQuote() {
   };
 
   // Up to 5 photos for the whole project, each a JPG, PNG or WebP of 5 MB or less.
-  const handlePhotos = (files) => {
-    const selected = Array.from(files);
-    if (selected.length > MAX_PHOTOS) return setError(`You can add up to ${MAX_PHOTOS} photos.`);
-    if (selected.some((f) => !['image/jpeg', 'image/png', 'image/webp'].includes(f.type))) {
-      return setError('Photos must be JPG, PNG or WebP files.');
-    }
-    if (selected.some((f) => f.size > MAX_PHOTO_BYTES)) return setError('Each photo must be 5 MB or smaller.');
-    setError('');
-    setPhotos(selected);
+  const handlePhotos = (input) => {
+    const selected = Array.from(input.files);
+    let problem = '';
+    if (selected.length > MAX_PHOTOS) problem = `You can add up to ${MAX_PHOTOS} photos.`;
+    else if (selected.some((f) => !['image/jpeg', 'image/png', 'image/webp'].includes(f.type))) {
+      problem = 'Photos must be JPG, PNG or WebP files.';
+    } else if (selected.some((f) => f.size > MAX_PHOTO_BYTES)) problem = 'Each photo must be 5 MB or smaller.';
+    setPhotoError(problem);
+    if (problem) input.value = ''; // clear the bad selection so it isn't sent
+    setPhotos(problem ? [] : selected);
   };
 
   const addRoom = () => {
@@ -89,20 +174,11 @@ function RequestQuote() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSubmitted(true);
 
-    if (!serviceAddress.trim()) {
-      setError('Please enter a service address.');
-      return;
-    }
-
-    const invalidRoom = rooms.find((r) => !r.roomName.trim() || !r.productId || !r.totalArea);
-    if (invalidRoom) {
-      setError('Please fill in Room name, Flooring product, and Total area for every room.');
-      return;
-    }
-
-    if (preferredDateEnd && (!preferredDate || preferredDateEnd < preferredDate)) {
-      setError('The end of the date range must be on or after its start.');
+    // Show every error and move to the first one.
+    if (Object.keys(errors).length > 0) {
+      setTimeout(() => document.querySelector('.rq-invalid')?.focus());
       return;
     }
 
@@ -154,8 +230,11 @@ function RequestQuote() {
         <h1 className="rq-title">Request a quote</h1>
 
         {error && <div className="rq-error">{error}</div>}
+        {submitted && Object.keys(errors).length > 0 && (
+          <div className="rq-error">Please fix the highlighted fields below.</div>
+        )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           {/* Section 1: Project details */}
           <section className="rq-section">
             <h2 className="rq-section-heading">Project details</h2>
@@ -167,7 +246,9 @@ function RequestQuote() {
                 value={serviceAddress}
                 onChange={(e) => setServiceAddress(e.target.value)}
                 placeholder="107 Woodward Ave, Detroit, MI"
+                {...check('serviceAddress')}
               />
+              <FieldError message={errorFor('serviceAddress')} />
             </div>
 
             <div className="rq-row-3">
@@ -176,8 +257,11 @@ function RequestQuote() {
                 <input
                   type="date"
                   value={preferredDate}
+                  min={today}
                   onChange={(e) => setPreferredDate(e.target.value)}
+                  {...check('preferredDate')}
                 />
+                <FieldError message={errorFor('preferredDate')} />
               </div>
 
               <div className="rq-field">
@@ -185,13 +269,15 @@ function RequestQuote() {
                 <input
                   type="date"
                   value={preferredDateEnd}
-                  min={preferredDate || undefined}
+                  min={preferredDate || today}
                   onChange={(e) => setPreferredDateEnd(e.target.value)}
+                  {...check('preferredDateEnd')}
                 />
+                <FieldError message={errorFor('preferredDateEnd')} />
               </div>
 
               <div className="rq-field">
-                <label>Budget ($, optional)</label>
+                <label>Budget ($)</label>
                 <input
                   type="number"
                   min="0"
@@ -199,7 +285,9 @@ function RequestQuote() {
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                   placeholder="e.g. 2500"
+                  {...check('budget')}
                 />
+                <FieldError message={errorFor('budget')} />
               </div>
             </div>
 
@@ -210,12 +298,22 @@ function RequestQuote() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Need waterproof flooring because this is a basement. I have two dogs."
+                {...check('notes')}
               />
+              <FieldError message={errorFor('notes')} />
             </div>
 
             <div className="rq-field">
               <label>Photos of the space (up to 5)</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => handlePhotos(e.target.files)} />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={(e) => handlePhotos(e.target)}
+                className={photoError ? 'rq-invalid' : undefined}
+                aria-invalid={photoError ? true : undefined}
+              />
+              <FieldError message={photoError} />
               {photos.length > 0 && (
                 <small className="rq-photo-count">
                   {photos.length} photo{photos.length === 1 ? '' : 's'} selected: {photos.map((f) => f.name).join(', ')}
@@ -252,7 +350,9 @@ function RequestQuote() {
                       value={room.roomName}
                       onChange={(e) => updateRoom(room.id, 'roomName', e.target.value)}
                       placeholder="Kitchen"
+                      {...check(`${room.id}.roomName`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.roomName`)} />
                   </div>
 
                   <div className="rq-field">
@@ -260,6 +360,7 @@ function RequestQuote() {
                     <select
                       value={room.productId}
                       onChange={(e) => updateRoom(room.id, 'productId', e.target.value)}
+                      {...check(`${room.id}.productId`)}
                     >
                       <option value="">Select flooring</option>
                       {products.map((product) => (
@@ -268,6 +369,7 @@ function RequestQuote() {
                         </option>
                       ))}
                     </select>
+                    <FieldError message={errorFor(`${room.id}.productId`)} />
                   </div>
                 </div>
 
@@ -280,7 +382,9 @@ function RequestQuote() {
                       step="0.1"
                       value={room.length}
                       onChange={(e) => updateRoom(room.id, 'length', e.target.value)}
+                      {...check(`${room.id}.length`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.length`)} />
                   </div>
 
                   <div className="rq-field">
@@ -291,7 +395,9 @@ function RequestQuote() {
                       step="0.1"
                       value={room.width}
                       onChange={(e) => updateRoom(room.id, 'width', e.target.value)}
+                      {...check(`${room.id}.width`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.width`)} />
                   </div>
 
                   <div className="rq-field">
@@ -302,7 +408,9 @@ function RequestQuote() {
                       step="1"
                       value={room.totalArea}
                       onChange={(e) => updateRoom(room.id, 'totalArea', e.target.value)}
+                      {...check(`${room.id}.totalArea`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.totalArea`)} />
                   </div>
                 </div>
 
@@ -314,14 +422,19 @@ function RequestQuote() {
                       value={room.currentFlooring}
                       onChange={(e) => updateRoom(room.id, 'currentFlooring', e.target.value)}
                       placeholder="Carpet, tile, concrete..."
+                      {...check(`${room.id}.currentFlooring`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.currentFlooring`)} />
                   </div>
 
                   <div className="rq-field">
                     <label>Installation pattern</label>
                     <select
                       value={room.pattern}
-                      onChange={(e) => updateRoom(room.id, 'pattern', e.target.value)}
+                      onChange={(e) => {
+                        updateRoom(room.id, 'pattern', e.target.value);
+                        touch(`${room.id}.notes`)();
+                      }}
                     >
                       {PATTERN_OPTIONS.map((pat) => (
                         <option key={pat} value={pat}>
@@ -339,7 +452,10 @@ function RequestQuote() {
                       <input
                         type="checkbox"
                         checked={room.removalRequired}
-                        onChange={(e) => updateRoom(room.id, 'removalRequired', e.target.checked)}
+                        onChange={(e) => {
+                          updateRoom(room.id, 'removalRequired', e.target.checked);
+                          touch(`${room.id}.currentFlooring`)();
+                        }}
                       />
                       Remove the existing floor
                     </label>
@@ -351,8 +467,10 @@ function RequestQuote() {
                       type="text"
                       value={room.notes}
                       onChange={(e) => updateRoom(room.id, 'notes', e.target.value)}
-                      placeholder="Optional details for Anna..."
+                      placeholder={room.pattern === 'Other' ? 'Describe the pattern you want...' : 'Optional details for Anna...'}
+                      {...check(`${room.id}.notes`)}
                     />
+                    <FieldError message={errorFor(`${room.id}.notes`)} />
                   </div>
                 </div>
               </div>

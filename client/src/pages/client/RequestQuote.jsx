@@ -71,9 +71,14 @@ function validate({ serviceAddress, preferredDate, preferredDateEnd, budget, not
   return errors;
 }
 
-// Red message under a field.
-function FieldError({ message }) {
-  return message ? <small className="rq-field-error">{message}</small> : null;
+// Red message under a field, linked to it for screen readers (same as FormField on Register).
+const errorId = (name) => `${name}-error`;
+function FieldError({ name, message }) {
+  return message ? (
+    <small id={errorId(name)} className="rq-field-error">
+      {message}
+    </small>
+  ) : null;
 }
 
 const createEmptyRoom = () => ({
@@ -117,17 +122,19 @@ function RequestQuote() {
   const [error, setError] = useState(''); // from the server
   const [photoError, setPhotoError] = useState('');
   const [today] = useState(localToday);
-  // A field shows its error once the client leaves it, or for every field after pressing Submit.
+  // Same as Register: a field is checked once the client leaves it with something typed in,
+  // or for every field after pressing Submit, so the form doesn't start out red.
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const errors = validate({ serviceAddress, preferredDate, preferredDateEnd, budget, notes, rooms }, today);
   const errorFor = (name) => (submitted || touched[name] ? errors[name] : undefined);
   const touch = (name) => () => setTouched((prev) => ({ ...prev, [name]: true }));
-  // Props for an input: red border and screen-reader flag when it has an error, and marks it touched on blur.
+  // Props for an input: red border and screen-reader link when it has an error, and marks it touched on blur.
   const check = (name) => ({
     className: errorFor(name) ? 'rq-invalid' : undefined,
     'aria-invalid': errorFor(name) ? true : undefined,
-    onBlur: touch(name),
+    'aria-describedby': errorFor(name) ? errorId(name) : undefined,
+    onBlur: (e) => e.target.value && touch(name)(),
   });
 
   const updateRoom = (id, field, value) => {
@@ -229,9 +236,10 @@ function RequestQuote() {
 
         <h1 className="rq-title">Request a quote</h1>
 
-        {error && <div className="rq-error">{error}</div>}
-        {submitted && Object.keys(errors).length > 0 && (
-          <div className="rq-error">Please fix the highlighted fields below.</div>
+        {error && (
+          <div role="alert" className="rq-error">
+            {error}
+          </div>
         )}
 
         <form onSubmit={handleSubmit} noValidate>
@@ -248,7 +256,7 @@ function RequestQuote() {
                 placeholder="107 Woodward Ave, Detroit, MI"
                 {...check('serviceAddress')}
               />
-              <FieldError message={errorFor('serviceAddress')} />
+              <FieldError name="serviceAddress" message={errorFor('serviceAddress')} />
             </div>
 
             <div className="rq-row-3">
@@ -261,7 +269,7 @@ function RequestQuote() {
                   onChange={(e) => setPreferredDate(e.target.value)}
                   {...check('preferredDate')}
                 />
-                <FieldError message={errorFor('preferredDate')} />
+                <FieldError name="preferredDate" message={errorFor('preferredDate')} />
               </div>
 
               <div className="rq-field">
@@ -273,7 +281,7 @@ function RequestQuote() {
                   onChange={(e) => setPreferredDateEnd(e.target.value)}
                   {...check('preferredDateEnd')}
                 />
-                <FieldError message={errorFor('preferredDateEnd')} />
+                <FieldError name="preferredDateEnd" message={errorFor('preferredDateEnd')} />
               </div>
 
               <div className="rq-field">
@@ -287,7 +295,7 @@ function RequestQuote() {
                   placeholder="e.g. 2500"
                   {...check('budget')}
                 />
-                <FieldError message={errorFor('budget')} />
+                <FieldError name="budget" message={errorFor('budget')} />
               </div>
             </div>
 
@@ -300,7 +308,7 @@ function RequestQuote() {
                 placeholder="e.g. Need waterproof flooring because this is a basement. I have two dogs."
                 {...check('notes')}
               />
-              <FieldError message={errorFor('notes')} />
+              <FieldError name="notes" message={errorFor('notes')} />
             </div>
 
             <div className="rq-field">
@@ -312,8 +320,9 @@ function RequestQuote() {
                 onChange={(e) => handlePhotos(e.target)}
                 className={photoError ? 'rq-invalid' : undefined}
                 aria-invalid={photoError ? true : undefined}
+                aria-describedby={photoError ? errorId('photos') : undefined}
               />
-              <FieldError message={photoError} />
+              <FieldError name="photos" message={photoError} />
               {photos.length > 0 && (
                 <small className="rq-photo-count">
                   {photos.length} photo{photos.length === 1 ? '' : 's'} selected: {photos.map((f) => f.name).join(', ')}
@@ -352,7 +361,7 @@ function RequestQuote() {
                       placeholder="Kitchen"
                       {...check(`${room.id}.roomName`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.roomName`)} />
+                    <FieldError name={`${room.id}.roomName`} message={errorFor(`${room.id}.roomName`)} />
                   </div>
 
                   <div className="rq-field">
@@ -369,7 +378,7 @@ function RequestQuote() {
                         </option>
                       ))}
                     </select>
-                    <FieldError message={errorFor(`${room.id}.productId`)} />
+                    <FieldError name={`${room.id}.productId`} message={errorFor(`${room.id}.productId`)} />
                   </div>
                 </div>
 
@@ -384,7 +393,7 @@ function RequestQuote() {
                       onChange={(e) => updateRoom(room.id, 'length', e.target.value)}
                       {...check(`${room.id}.length`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.length`)} />
+                    <FieldError name={`${room.id}.length`} message={errorFor(`${room.id}.length`)} />
                   </div>
 
                   <div className="rq-field">
@@ -397,7 +406,7 @@ function RequestQuote() {
                       onChange={(e) => updateRoom(room.id, 'width', e.target.value)}
                       {...check(`${room.id}.width`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.width`)} />
+                    <FieldError name={`${room.id}.width`} message={errorFor(`${room.id}.width`)} />
                   </div>
 
                   <div className="rq-field">
@@ -410,7 +419,7 @@ function RequestQuote() {
                       onChange={(e) => updateRoom(room.id, 'totalArea', e.target.value)}
                       {...check(`${room.id}.totalArea`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.totalArea`)} />
+                    <FieldError name={`${room.id}.totalArea`} message={errorFor(`${room.id}.totalArea`)} />
                   </div>
                 </div>
 
@@ -424,7 +433,7 @@ function RequestQuote() {
                       placeholder="Carpet, tile, concrete..."
                       {...check(`${room.id}.currentFlooring`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.currentFlooring`)} />
+                    <FieldError name={`${room.id}.currentFlooring`} message={errorFor(`${room.id}.currentFlooring`)} />
                   </div>
 
                   <div className="rq-field">
@@ -470,7 +479,7 @@ function RequestQuote() {
                       placeholder={room.pattern === 'Other' ? 'Describe the pattern you want...' : 'Optional details for Anna...'}
                       {...check(`${room.id}.notes`)}
                     />
-                    <FieldError message={errorFor(`${room.id}.notes`)} />
+                    <FieldError name={`${room.id}.notes`} message={errorFor(`${room.id}.notes`)} />
                   </div>
                 </div>
               </div>

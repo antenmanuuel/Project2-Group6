@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import './RequestQuote.css';
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import api from '../../api/client'
 
 const PATTERN_OPTIONS = ['Straight', 'Diagonal', 'Herringbone', 'Chevron', 'Brick / Offset', 'Other'];
@@ -23,6 +23,8 @@ const createEmptyRoom = () => ({
 
 function RequestQuote() {
   const navigate = useNavigate()
+  // Coming from a material's page (?product=ID) picks that floor for the first room.
+  const [searchParams] = useSearchParams()
   const onBack = () => navigate('/account')
   // Flooring choices come from Anna's product catalog.
   const [products, setProducts] = useState([])
@@ -42,7 +44,7 @@ function RequestQuote() {
   const [budget, setBudget] = useState('');
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
-  const [rooms, setRooms] = useState([createEmptyRoom()]);
+  const [rooms, setRooms] = useState(() => [{ ...createEmptyRoom(), productId: searchParams.get('product') ?? '' }]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 

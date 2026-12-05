@@ -24,7 +24,7 @@ function AdminLayout() {
 
   if (loading) return null
   if (!client) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  if (client.role !== 'admin') return <Navigate to="/" replace />
+  if (client.role !== 'admin') return <Navigate to="/account" replace />
 
   async function handleLogout() {
     await logout()

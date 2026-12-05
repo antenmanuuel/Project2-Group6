@@ -113,34 +113,6 @@ export default function Bills() {
     }
   }
 
-  async function handleSimulateClient(bill, nextStatus) {
-    let note = ''
-    if (nextStatus === 'disputed') {
-      const input = window.prompt(
-        `Enter dispute reason for ${bill.bill_code} (${bill.client_name}):`,
-        'The additional labor charge was never approved.',
-      )
-      if (input === null) return
-      note = input.trim()
-    } else if (!window.confirm(`Mark ${bill.bill_code} (${money.format(bill.amount)}) as paid?`)) {
-      return
-    }
-
-    setSaving(true)
-    setError('')
-    try {
-      await api.patch(`/admin/bills/${bill.bill_id}/status`, {
-        status: nextStatus,
-        note: note || undefined,
-      })
-      await fetchBills()
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not update bill status.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const visibleBills = bills.filter((b) => {
     if (filter === 'all') return true
     if (filter === 'overdue') return Boolean(b.is_overdue)
@@ -288,30 +260,6 @@ export default function Bills() {
                   })}
                 </div>
 
-                {/* Simulate Client Box */}
-                {bill.status !== 'paid' && (
-                  <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line bg-cream/60 px-4 py-3 text-xs text-muted">
-                    <span>Simulate client:</span>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => handleSimulateClient(bill, 'paid')}
-                      className="cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 font-medium text-ink transition hover:bg-sand/50 disabled:opacity-50"
-                    >
-                      Pay bill
-                    </button>
-                    {bill.status !== 'disputed' && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleSimulateClient(bill, 'disputed')}
-                        className="cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 font-medium text-ink transition hover:bg-sand/50 disabled:opacity-50"
-                      >
-                        Dispute
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
             )
           })}

@@ -4,6 +4,10 @@ import api from '../../api/client'
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
+function formatDate(value) {
+  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 function Overview() {
   // Everything on this page comes from the database (GET /api/admin/overview).
   const [overview, setOverview] = useState(null)
@@ -29,15 +33,67 @@ function Overview() {
     { label: 'New requests', value: stats?.newRequests },
     { label: 'Open quotes', value: stats?.openQuotes },
     { label: 'Active orders', value: stats?.activeOrders },
-    { label: 'Unpaid bills', value: stats && money.format(stats.unpaidBills) },
+    {
+      label: 'Unpaid bills',
+      value: stats?.unpaidBills,
+      detail: stats && stats.unpaidBills > 0 ? `${money.format(stats.amountDue)} due` : null,
+    },
   ]
 
-  const attention = (overview?.pendingSignups ?? []).map((client) => ({
+  const signups = (overview?.pendingSignups ?? []).map((client) => ({
     id: `signup-${client.id}`,
     kind: 'Sign-up',
     text: `${client.fullName} signed up and is waiting for approval`,
     to: '/admin/clients',
   }))
+  const requests = (overview?.waitingRequests ?? []).map((request) => ({
+    id: `request-${request.id}`,
+    kind: request.countered ? 'Counter-offer' : 'New request',
+    text: request.countered
+      ? `${request.fullName} sent a counter-offer on ${request.code}`
+      : `${request.fullName} requested a quote (${request.code})`,
+    to: '/admin/quotes',
+  }))
+  const accepted = (overview?.acceptedOrders ?? []).map((order) => ({
+    id: `order-${order.id}`,
+    kind: 'Quote accepted',
+    text: `${order.fullName} accepted the quote on ${order.requestCode}${
+      order.scheduledDate ? `, install scheduled for ${formatDate(order.scheduledDate)}` : ''
+    }`,
+    to: '/admin/orders',
+  }))
+  const allBills = (overview?.bills ?? []).map((bill) => ({
+    id: `bill-${bill.id}`,
+    status: bill.status,
+    kind:
+      bill.status === 'disputed'
+        ? 'Bill disputed'
+        : bill.status === 'paid'
+          ? 'Bill paid'
+          : bill.overdue
+            ? 'Overdue bill'
+            : 'Unpaid bill',
+    text:
+      bill.status === 'disputed'
+        ? `${bill.fullName} disputed bill ${bill.code} (${bill.requestCode})`
+        : bill.status === 'paid'
+          ? `${bill.fullName} paid bill ${bill.code} (${money.format(bill.amount)})`
+          : `Bill ${bill.code} for ${bill.fullName} is waiting for payment (${money.format(bill.amount)})`,
+    to: '/admin/bills',
+  }))
+  // Disputes come first, payments still owed come later, and payments received come last.
+  const disputes = allBills.filter((bill) => bill.status === 'disputed')
+  const billsDue = allBills.filter((bill) => bill.status === 'unpaid')
+  const billsPaid = allBills.filter((bill) => bill.status === 'paid')
+  const declined = (overview?.declinedRequests ?? []).map((request) => ({
+    id: `declined-${request.id}`,
+    kind: request.wasQuoted ? 'Quote rejected' : 'Request cancelled',
+    text: request.wasQuoted
+      ? `${request.fullName} rejected the quote on ${request.code}`
+      : `${request.fullName} cancelled request ${request.code}`,
+    to: '/admin/requests',
+  }))
+  const attention = [...disputes, ...requests, ...accepted, ...billsDue, ...declined, ...billsPaid, ...signups]
 
   return (
     <>
@@ -51,6 +107,7 @@ function Overview() {
           <div key={card.label} className="rounded-lg border border-line bg-cream p-5 sm:p-6">
             <p className="text-sm text-muted sm:text-base">{card.label}</p>
             <p className="mt-2 min-h-8 font-serif text-2xl font-medium sm:min-h-10 sm:text-4xl">{card.value}</p>
+            {card.detail && <p className="mt-1 text-sm text-muted">{card.detail}</p>}
           </div>
         ))}
       </div>

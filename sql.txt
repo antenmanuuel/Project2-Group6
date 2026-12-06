@@ -67,6 +67,150 @@ ON DUPLICATE KEY UPDATE
   status = 'active';
 
 
+-- 1.5 Create the QuoteRequest table (a client's flooring project request)   (server/sql/schema.sql)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: date range, notes, rejected status and reason, CHECKs)
+CREATE TABLE IF NOT EXISTS QuoteRequest (
+  quote_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  client_id         INT UNSIGNED NOT NULL,
+  service_address   VARCHAR(255) NOT NULL,
+  preferred_date    DATE NULL,         -- preferred installation date, or the start of a date range
+  preferred_date_end DATE NULL,        -- end of the date range (empty for a single date)
+  budget            DECIMAL(10, 2) NULL,
+  notes             TEXT NULL,         -- the client's notes for the whole project
+  -- declined = the client rejected/canceled it; rejected = Anna rejected it (rejection_reason says why)
+  status            ENUM('pending_review', 'quote_ready', 'accepted', 'completed', 'declined', 'rejected') NOT NULL DEFAULT 'pending_review',
+  quoted_amount     DECIMAL(10, 2) NULL,
+  admin_notes       TEXT NULL,
+  rejection_reason  TEXT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_quote_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_request_budget CHECK (budget IS NULL OR budget >= 0),
+  CONSTRAINT chk_request_quoted CHECK (quoted_amount IS NULL OR quoted_amount >= 0),
+  CONSTRAINT chk_request_dates CHECK (preferred_date_end IS NULL OR preferred_date_end >= preferred_date)
+);
+
+-- 1.6 Create the RequestPhoto table (up to 5 photos per request)   (server/sql/schema.sql)
+--     Implemented by: Anten Manuuel
+CREATE TABLE IF NOT EXISTS RequestPhoto (
+  photo_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  image_url         VARCHAR(255) NOT NULL,  -- e.g. /api/uploads/requests/1716-123.jpg
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_photo_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE
+);
+
+-- 1.7 Create the QuoteRoom table (each room or area in a request)   (server/sql/schema.sql)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: removal required, CHECKs)
+CREATE TABLE IF NOT EXISTS QuoteRoom (
+  room_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  room_name         VARCHAR(100) NOT NULL,
+  product_id        INT UNSIGNED NULL,
+  flooring_label    VARCHAR(120) NOT NULL,
+  length_ft         DECIMAL(8, 2) NULL,
+  width_ft          DECIMAL(8, 2) NULL,
+  total_area        DECIMAL(10, 2) NOT NULL,
+  current_flooring  VARCHAR(100) NULL,
+  removal_required  BOOLEAN NOT NULL DEFAULT FALSE,  -- does the existing floor need to be removed?
+  pattern           VARCHAR(50) NOT NULL DEFAULT 'Straight',
+  notes             TEXT NULL,
+  CONSTRAINT fk_room_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_room_product FOREIGN KEY (product_id) REFERENCES Product(product_id) ON DELETE SET NULL,
+  CONSTRAINT chk_room_area CHECK (total_area > 0),
+  CONSTRAINT chk_room_size CHECK ((length_ft IS NULL OR length_ft > 0) AND (width_ft IS NULL OR width_ft > 0))
+);
+
+-- 1.8 Create the InstallOrder table (created when a quote is accepted)   (server/sql/schema.sql)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: canceled status, material used, dates, notes, CHECKs)
+CREATE TABLE IF NOT EXISTS InstallOrder (
+  order_id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  client_id         INT UNSIGNED NOT NULL,
+  scheduled_date    DATE NULL,
+  status            ENUM('scheduled', 'in_progress', 'completed', 'canceled') NOT NULL DEFAULT 'scheduled',
+  used_sqft         DECIMAL(10, 2) NULL,  -- actual material used, entered when Anna marks the job complete
+  started_at        TIMESTAMP NULL,       -- actual installation date
+  completed_at      TIMESTAMP NULL,       -- project completion date
+  completion_notes  TEXT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when the client accepted the quote
+  CONSTRAINT fk_order_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_order_used CHECK (used_sqft IS NULL OR used_sqft >= 0),
+  CONSTRAINT chk_order_dates CHECK (completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at)
+);
+
+-- 1.9 Create the Bill table   (server/sql/schema.sql)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: disputed status, card name/brand/last 4, CHECK)
+CREATE TABLE IF NOT EXISTS Bill (
+  bill_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  client_id         INT UNSIGNED NOT NULL,
+  amount            DECIMAL(10, 2) NOT NULL,
+  status            ENUM('unpaid', 'paid', 'disputed') NOT NULL DEFAULT 'unpaid',
+  paid_at           TIMESTAMP NULL,
+  -- The card used to pay, entered on the Pay bill form. Only the last 4 digits are kept, never the full number or CVV.
+  card_name         VARCHAR(100) NULL,
+  card_brand        VARCHAR(20)  NULL,
+  card_last4        CHAR(4)      NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bill_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT fk_bill_client FOREIGN KEY (client_id) REFERENCES Client(client_id) ON DELETE CASCADE,
+  CONSTRAINT chk_bill_amount CHECK (amount >= 0)
+);
+
+-- 1.10 Create the BillEvent table (every bill version and response, insert-only)   (server/sql/schema.sql)
+--      Implemented by: Akriti Mahto (updated by Anten Manuuel: bill_id type fix, CHECK)
+CREATE TABLE IF NOT EXISTS BillEvent (
+  event_id INT AUTO_INCREMENT PRIMARY KEY,
+  bill_id INT UNSIGNED NOT NULL,
+  event_type ENUM('issued', 'revised', 'reply', 'disputed', 'paid') NOT NULL,
+  version_number INT NULL,
+  amount DECIMAL(10, 2) NULL,
+  actor_role ENUM('admin', 'client') NOT NULL,
+  actor_name VARCHAR(100) NULL,
+  note TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bill_event_bill
+    FOREIGN KEY (bill_id) REFERENCES Bill(bill_id)
+    ON DELETE CASCADE,
+  CONSTRAINT chk_bill_event_amount CHECK (amount IS NULL OR amount >= 0)
+);
+
+-- 1.11 Create the QuoteVersion table (every quote and counter-offer, insert-only)   (server/sql/schema.sql)
+--      Implemented by: Akriti Mahto (updated by Anten Manuuel: waste %, CHECKs)
+CREATE TABLE IF NOT EXISTS QuoteVersion (
+  version_id        INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quote_id          INT UNSIGNED NOT NULL,
+  version_number    INT UNSIGNED NOT NULL DEFAULT 1,
+  sender_role       ENUM('admin', 'client') NOT NULL,
+  sender_name       VARCHAR(100) NOT NULL,
+  note              TEXT NULL,
+  estimated_window  VARCHAR(100) NULL,
+  -- Extra material for cutting and waste, e.g. 10 means 10%. Only Anna's quotes have one.
+  waste_pct         DECIMAL(5, 2) NULL CHECK (waste_pct BETWEEN 0 AND 100),
+  total_amount      DECIMAL(10, 2) NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_version_quote FOREIGN KEY (quote_id) REFERENCES QuoteRequest(quote_id) ON DELETE CASCADE,
+  CONSTRAINT chk_version_total CHECK (total_amount IS NULL OR total_amount >= 0)
+);
+
+-- 1.12 Create the QuoteLineItem table (the lines of each quote version, insert-only)   (server/sql/schema.sql)
+--      Implemented by: Akriti Mahto (updated by Anten Manuuel: line type, quantity, CHECKs)
+CREATE TABLE IF NOT EXISTS QuoteLineItem (
+  item_id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  version_id        INT UNSIGNED NOT NULL,
+  -- What the line is for, so the quote can show material, labor and other costs separately.
+  category          ENUM('material', 'removal', 'labor', 'underlayment', 'trim', 'stairs', 'delivery', 'other', 'discount')
+                    NOT NULL DEFAULT 'other',
+  description       VARCHAR(255) NOT NULL,
+  quantity          DECIMAL(10, 2) NULL,  -- e.g. square feet of material
+  amount            DECIMAL(10, 2) NOT NULL,  -- discounts are negative, everything else is 0 or more
+  CONSTRAINT fk_item_version FOREIGN KEY (version_id) REFERENCES QuoteVersion(version_id) ON DELETE CASCADE,
+  CONSTRAINT chk_item_quantity CHECK (quantity IS NULL OR quantity >= 0),
+  CONSTRAINT chk_item_amount CHECK ((category = 'discount' AND amount <= 0) OR (category <> 'discount' AND amount >= 0))
+);
+
 ============================================================
 2. REGISTRATION AND LOGIN   (server/src/routes/auth.js, server/src/auth.js)
 ============================================================
@@ -111,6 +255,51 @@ SELECT client_id, CONCAT(first_name, ' ', last_name) AS full_name
 FROM Client
 WHERE role = 'client' AND status = 'pending'
 ORDER BY created_at;
+
+-- 3.3 Stat cards: new requests, open quotes, active orders, unpaid bills (count and total due)
+--     Implemented by: Anten Manuuel
+SELECT
+  (SELECT COUNT(*) FROM QuoteRequest WHERE status = 'pending_review') AS new_requests,
+  (SELECT COUNT(*) FROM QuoteRequest WHERE status = 'quote_ready') AS open_quotes,
+  (SELECT COUNT(*) FROM InstallOrder WHERE status IN ('scheduled', 'in_progress')) AS active_orders,
+  (SELECT COUNT(*) FROM Bill WHERE status IN ('unpaid', 'disputed')) AS unpaid_bills,
+  (SELECT COALESCE(SUM(amount), 0) FROM Bill WHERE status IN ('unpaid', 'disputed')) AS amount_due;
+
+-- 3.4 Requests waiting on Anna, flagged if the client sent a counter-offer ("Needs your attention")
+--     Implemented by: Anten Manuuel
+SELECT q.quote_id, CONCAT(c.first_name, ' ', c.last_name) AS full_name,
+  EXISTS (SELECT 1 FROM QuoteVersion v WHERE v.quote_id = q.quote_id AND v.sender_role = 'client') AS countered
+FROM QuoteRequest q
+JOIN Client c ON c.client_id = q.client_id
+WHERE q.status = 'pending_review'
+ORDER BY q.updated_at;
+
+-- 3.5 Quotes the client accepted, install not started yet ("Needs your attention")
+--     Implemented by: Anten Manuuel
+SELECT o.order_id, o.quote_id, o.scheduled_date, CONCAT(c.first_name, ' ', c.last_name) AS full_name
+FROM InstallOrder o
+JOIN Client c ON c.client_id = o.client_id
+WHERE o.status = 'scheduled'
+ORDER BY o.created_at;
+
+-- 3.6 Requests the client rejected or cancelled in the last 7 days ("Needs your attention")
+--     Implemented by: Anten Manuuel
+SELECT q.quote_id, q.quoted_amount, CONCAT(c.first_name, ' ', c.last_name) AS full_name
+FROM QuoteRequest q
+JOIN Client c ON c.client_id = q.client_id
+WHERE q.status = 'declined' AND q.updated_at >= NOW() - INTERVAL 7 DAY
+ORDER BY q.updated_at DESC;
+
+-- 3.7 Bills to show in "Needs your attention": disputed, waiting for payment (overdue after 7 days),
+--     or paid in the last 7 days
+--     Implemented by: Anten Manuuel
+SELECT b.bill_id, b.quote_id, b.status, b.amount, CONCAT(c.first_name, ' ', c.last_name) AS full_name,
+  DATEDIFF(NOW(), b.created_at) AS days_outstanding
+FROM Bill b
+JOIN Client c ON c.client_id = b.client_id
+WHERE b.status IN ('disputed', 'unpaid')
+   OR (b.status = 'paid' AND b.paid_at >= NOW() - INTERVAL 7 DAY)
+ORDER BY b.created_at;
 
 
 ============================================================
@@ -194,3 +383,607 @@ DELETE FROM Product WHERE product_id = ?;
 SELECT product_id, name, category, unit_price, pricing_unit, image_url
 FROM Product
 ORDER BY category ASC, unit_price ASC;
+
+-- 6.2 One material's details, shown when a visitor clicks it on the home page (public, no login)
+--     Implemented by: Anten Manuuel
+SELECT product_id, name, description, category, manufacturer, style, color,
+       unit_price, pricing_unit, dimensions, coverage_per_box, image_url
+FROM Product
+WHERE product_id = ?;
+
+
+============================================================
+7. CLIENT DASHBOARD - BILLS   (server/src/routes/client.js)
+============================================================
+
+-- 7.1 Every event on this client's bills (issued, revised, replies, disputes, payment), oldest first
+--     Implemented by: Anten Manuuel
+SELECT e.bill_id, e.event_type, e.amount, e.actor_role, e.note, e.created_at
+FROM BillEvent e
+JOIN Bill b ON b.bill_id = e.bill_id
+WHERE b.client_id = ?
+ORDER BY e.event_id;
+
+-- 7.2 Load one bill, only if it belongs to the logged-in client (before paying or disputing)
+--     Implemented by: Anten Manuuel
+SELECT b.bill_id, b.amount, b.status, CONCAT(c.first_name, ' ', c.last_name) AS client_name
+FROM Bill b
+JOIN Client c ON c.client_id = b.client_id
+WHERE b.bill_id = ? AND b.client_id = ?;
+
+-- 7.3 Pay a bill by card (only the cardholder name, brand and last 4 digits are saved)
+--     Implemented by: Anten Manuuel
+UPDATE Bill
+SET status = 'paid', paid_at = NOW(), card_name = ?, card_brand = ?, card_last4 = ?
+WHERE bill_id = ?;
+
+INSERT INTO BillEvent (bill_id, event_type, amount, actor_role, actor_name, note)
+VALUES (?, 'paid', ?, 'client', ?, ?);
+
+-- 7.4 Dispute an unpaid bill, with the client's reason
+--     Implemented by: Anten Manuuel
+UPDATE Bill SET status = 'disputed' WHERE bill_id = ?;
+
+INSERT INTO BillEvent (bill_id, event_type, actor_role, actor_name, note)
+VALUES (?, 'disputed', 'client', ?, ?);
+
+-- 7.5 PDF receipt: one paid bill of the logged-in client, with the project and completion date
+--     Implemented by: Anten Manuuel
+SELECT b.bill_id, b.quote_id, b.amount, b.paid_at, b.card_name, b.card_brand, b.card_last4,
+  c.first_name, c.last_name, c.email, q.service_address,
+  (SELECT o.completed_at FROM InstallOrder o WHERE o.quote_id = b.quote_id ORDER BY o.order_id DESC LIMIT 1) AS completed_at
+FROM Bill b
+JOIN Client c ON c.client_id = b.client_id
+JOIN QuoteRequest q ON q.quote_id = b.quote_id
+WHERE b.bill_id = ? AND b.client_id = ? AND b.status = 'paid';
+
+-- 7.6 PDF receipt: line items from the last quote Anna sent for that project
+--     Implemented by: Anten Manuuel
+SELECT i.description, i.amount
+FROM QuoteLineItem i
+WHERE i.version_id = (
+  SELECT v.version_id FROM QuoteVersion v
+  WHERE v.quote_id = ? AND v.sender_role = 'admin'
+  ORDER BY v.version_id DESC LIMIT 1
+)
+ORDER BY i.item_id;
+
+
+============================================================
+8. ANNA'S DASHBOARD - REPORTS, QUERIES 1 TO 10   (server/src/routes/admin.js, GET /api/admin/reports)
+============================================================
+-- Admin rows are always left out (role = 'client'). A bill's date is Bill.created_at.
+
+-- Query 1. Best customers: the 5 clients who paid the most on completed, paid projects.
+--   Implemented by: Anten Manuuel
+SELECT c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  COUNT(DISTINCT o.order_id) AS completed_projects, SUM(b.amount) AS total_paid
+FROM Client c
+JOIN Bill b ON b.client_id = c.client_id AND b.status = 'paid'
+JOIN InstallOrder o ON o.quote_id = b.quote_id AND o.status = 'completed'
+WHERE c.role = 'client'
+GROUP BY c.client_id
+ORDER BY total_paid DESC
+LIMIT 5;
+
+-- Query 2. Window shoppers: 3 or more requests, and never accepted a quote.
+--   Implemented by: Anten Manuuel
+SELECT c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name, c.email,
+  COUNT(*) AS requests, MAX(q.created_at) AS last_request
+FROM Client c
+JOIN QuoteRequest q ON q.client_id = c.client_id
+WHERE c.role = 'client'
+GROUP BY c.client_id
+HAVING COUNT(*) >= 3 AND SUM(q.status IN ('accepted', 'completed')) = 0
+ORDER BY requests DESC;
+
+-- Query 3. This month's flooring sales: quotes accepted in the chosen month (an order is created on acceptance).
+--   The two ? are the year and month Anna picks, e.g. 2026 and 3 for March 2026.
+--   Implemented by: Anten Manuuel
+SELECT o.order_id, q.quote_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  GROUP_CONCAT(r.room_name ORDER BY r.room_id SEPARATOR ', ') AS rooms,
+  o.created_at AS accepted_at, q.quoted_amount, o.scheduled_date
+FROM InstallOrder o
+JOIN QuoteRequest q ON q.quote_id = o.quote_id
+JOIN Client c ON c.client_id = o.client_id
+LEFT JOIN QuoteRoom r ON r.quote_id = o.quote_id
+WHERE YEAR(o.created_at) = ? AND MONTH(o.created_at) = ?
+GROUP BY o.order_id
+ORDER BY o.created_at;
+
+-- Query 4. Registered but inactive: clients who never submitted a request.
+--   Implemented by: Anten Manuuel
+SELECT c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name, c.email, c.status,
+  c.created_at AS registered
+FROM Client c
+WHERE c.role = 'client'
+  AND NOT EXISTS (SELECT 1 FROM QuoteRequest q WHERE q.client_id = c.client_id)
+ORDER BY c.created_at;
+
+-- Query 5. Largest flooring project: the completed project(s) with the most installed sq ft (ties included).
+--   Implemented by: Anten Manuuel
+SELECT o.order_id, o.quote_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  SUM(r.total_area) AS total_sqft, o.completed_at,
+  COALESCE((SELECT b.amount FROM Bill b WHERE b.quote_id = o.quote_id ORDER BY b.bill_id DESC LIMIT 1),
+           q.quoted_amount) AS total_price
+FROM InstallOrder o
+JOIN QuoteRequest q ON q.quote_id = o.quote_id
+JOIN Client c ON c.client_id = o.client_id
+JOIN QuoteRoom r ON r.quote_id = o.quote_id
+WHERE o.status = 'completed'
+GROUP BY o.order_id
+HAVING total_sqft = (
+  SELECT MAX(area) FROM (
+    SELECT SUM(r2.total_area) AS area
+    FROM InstallOrder o2
+    JOIN QuoteRoom r2 ON r2.quote_id = o2.quote_id
+    WHERE o2.status = 'completed'
+    GROUP BY o2.order_id
+  ) AS areas
+);
+
+-- Query 6. Most popular flooring: installed sq ft per product, most to least.
+--   Products never installed are still listed, with 0.
+--   Implemented by: Anten Manuuel
+SELECT p.product_id, p.name, p.category,
+  COALESCE(SUM(r.total_area), 0) AS installed_sqft, COUNT(DISTINCT o.order_id) AS projects
+FROM Product p
+LEFT JOIN (QuoteRoom r JOIN InstallOrder o ON o.quote_id = r.quote_id AND o.status = 'completed')
+  ON r.product_id = p.product_id
+GROUP BY p.product_id
+ORDER BY installed_sqft DESC, p.name;
+
+-- Query 7. Material cost analysis: completed projects that used at least 10% more material than estimated.
+--   Estimated quantity = rooms' area x (1 + the accepted quote's waste %).
+--   Additional cost = extra sq ft x the projects' average price per sq ft.
+--   Implemented by: Anten Manuuel
+SELECT order_id, quote_id, client_name, products,
+  ROUND(estimated_sqft, 2) AS estimated_sqft, used_sqft,
+  ROUND((used_sqft / estimated_sqft - 1) * 100, 1) AS pct_over,
+  ROUND((used_sqft - estimated_sqft) * avg_price, 2) AS extra_cost
+FROM (
+  SELECT o.order_id, o.quote_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+    GROUP_CONCAT(DISTINCT r.flooring_label ORDER BY r.room_id SEPARATOR ', ') AS products,
+    SUM(r.total_area) * (1 + COALESCE((
+      SELECT v.waste_pct FROM QuoteVersion v
+      WHERE v.quote_id = o.quote_id AND v.sender_role = 'admin'
+      ORDER BY v.version_id DESC LIMIT 1
+    ), 0) / 100) AS estimated_sqft,
+    o.used_sqft,
+    SUM(r.total_area * p.unit_price) / SUM(r.total_area) AS avg_price
+  FROM InstallOrder o
+  JOIN Client c ON c.client_id = o.client_id
+  JOIN QuoteRoom r ON r.quote_id = o.quote_id
+  LEFT JOIN Product p ON p.product_id = r.product_id
+  WHERE o.status = 'completed' AND o.used_sqft IS NOT NULL
+  GROUP BY o.order_id
+) AS projects
+WHERE used_sqft >= estimated_sqft * 1.10
+ORDER BY pct_over DESC;
+
+-- Query 8. Overdue bills: unpaid (or disputed) bills outstanding for more than 7 days.
+--   Implemented by: Anten Manuuel
+SELECT b.bill_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name, b.created_at AS bill_date,
+  b.amount AS amount_due, b.status, DATEDIFF(NOW(), b.created_at) AS days_outstanding
+FROM Bill b
+JOIN Client c ON c.client_id = b.client_id
+WHERE c.role = 'client' AND b.status IN ('unpaid', 'disputed')
+  AND b.created_at < NOW() - INTERVAL 7 DAY
+ORDER BY days_outstanding DESC;
+
+-- Query 9. Problem customers: at least 2 overdue bills, and never paid an overdue bill within
+--   7 days after it became overdue (that is, within 14 days of the bill date).
+--   Implemented by: Anten Manuuel
+SELECT c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name, c.email,
+  SUM(b.paid_at > b.created_at + INTERVAL 7 DAY
+      OR (b.paid_at IS NULL AND b.created_at < NOW() - INTERVAL 7 DAY)) AS overdue_bills,
+  SUM(b.status <> 'paid' AND b.created_at < NOW() - INTERVAL 7 DAY) AS still_unpaid
+FROM Client c
+JOIN Bill b ON b.client_id = c.client_id
+WHERE c.role = 'client'
+GROUP BY c.client_id
+HAVING overdue_bills >= 2
+  AND SUM(b.paid_at > b.created_at + INTERVAL 7 DAY AND b.paid_at <= b.created_at + INTERVAL 14 DAY) = 0
+ORDER BY overdue_bills DESC;
+
+-- Query 10. Excellent customers: every bill paid within 24 hours of the bill date, at least 1 paid bill.
+--   Implemented by: Anten Manuuel
+SELECT c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  COUNT(*) AS bills, SUM(b.amount) AS total_paid,
+  ROUND(AVG(TIMESTAMPDIFF(MINUTE, b.created_at, b.paid_at)) / 60, 1) AS avg_hours_to_pay
+FROM Client c
+JOIN Bill b ON b.client_id = c.client_id
+WHERE c.role = 'client'
+GROUP BY c.client_id
+HAVING SUM(b.status = 'paid') >= 1
+  AND SUM(b.status = 'paid' AND b.paid_at <= b.created_at + INTERVAL 24 HOUR) = COUNT(*)
+ORDER BY avg_hours_to_pay;
+
+-- 8.1 Dashboard sales chart (supports Query 3): accepted quotes per month over the last 12 months
+--   Implemented by: Anten Manuuel
+SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS month, COUNT(*) AS quotes, SUM(q.quoted_amount) AS total
+FROM InstallOrder o
+JOIN QuoteRequest q ON q.quote_id = o.quote_id
+WHERE o.created_at >= DATE_FORMAT(CURDATE() - INTERVAL 11 MONTH, '%Y-%m-01')
+GROUP BY month
+ORDER BY month;
+
+
+============================================================
+9. CLIENT DASHBOARD - REQUESTS AND QUOTES   (server/src/routes/client.js)
+============================================================
+
+-- 9.1 Client submits a request, then one row per room
+--     The rooms' products are checked against the catalog first: SELECT product_id, name FROM Product
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: catalog product, date range, notes, removal required)
+INSERT INTO QuoteRequest (client_id, service_address, preferred_date, preferred_date_end, budget, notes, status)
+VALUES (?, ?, ?, ?, ?, ?, 'pending_review');
+
+INSERT INTO QuoteRoom
+  (quote_id, room_name, product_id, flooring_label, length_ft, width_ft, total_area,
+   current_flooring, removal_required, pattern, notes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- 9.2 Client adds photos to their request (the server allows 5 in total)
+--     Implemented by: Anten Manuuel
+SELECT q.quote_id, (SELECT COUNT(*) FROM RequestPhoto p WHERE p.quote_id = q.quote_id) AS photos
+FROM QuoteRequest q WHERE q.quote_id = ? AND q.client_id = ?;
+
+INSERT INTO RequestPhoto (quote_id, image_url) VALUES (?, ?);
+
+-- 9.3 Client dashboard: profile, projects, orders and bills
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: each card shows its first room with that room's own flooring)
+SELECT client_id, first_name, last_name, email, address, city, state, zip_code FROM Client WHERE client_id = ?;
+
+SELECT
+  q.quote_id,
+  q.service_address,
+  q.preferred_date,
+  q.budget,
+  q.status,
+  q.quoted_amount,
+  q.created_at,
+  (SELECT r1.room_name FROM QuoteRoom r1 WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_room,
+  (SELECT r1.flooring_label FROM QuoteRoom r1 WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_material,
+  (SELECT p.image_url FROM QuoteRoom r1 JOIN Product p ON p.product_id = r1.product_id WHERE r1.quote_id = q.quote_id ORDER BY r1.room_id LIMIT 1) AS primary_image,
+  SUM(r.total_area) AS total_sqft,
+  COUNT(r.room_id) AS room_count
+FROM QuoteRequest q
+LEFT JOIN QuoteRoom r ON r.quote_id = q.quote_id
+WHERE q.client_id = ?
+GROUP BY q.quote_id
+ORDER BY q.created_at DESC;
+
+SELECT
+  o.order_id,
+  o.quote_id,
+  o.scheduled_date,
+  o.status,
+  (SELECT r1.room_name FROM QuoteRoom r1 WHERE r1.quote_id = o.quote_id ORDER BY r1.room_id LIMIT 1) AS room_name,
+  (SELECT r1.flooring_label FROM QuoteRoom r1 WHERE r1.quote_id = o.quote_id ORDER BY r1.room_id LIMIT 1) AS flooring_label,
+  SUM(r.total_area) AS total_sqft
+FROM InstallOrder o
+LEFT JOIN QuoteRoom r ON r.quote_id = o.quote_id
+WHERE o.client_id = ?
+GROUP BY o.order_id
+ORDER BY o.created_at DESC;
+
+SELECT
+  b.bill_id,
+  b.quote_id,
+  b.amount,
+  b.status,
+  b.paid_at,
+  b.card_brand,
+  b.card_last4,
+  b.created_at,
+  (SELECT r1.room_name FROM QuoteRoom r1 WHERE r1.quote_id = b.quote_id ORDER BY r1.room_id LIMIT 1) AS room_name
+FROM Bill b
+LEFT JOIN QuoteRoom r ON r.quote_id = b.quote_id
+WHERE b.client_id = ?
+GROUP BY b.bill_id
+ORDER BY b.created_at DESC;
+
+-- 9.4 One request's details: the request, its rooms, every quote/counter-offer and its line items, photos
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: date range, notes, rejection reason, photos)
+SELECT
+  q.quote_id,
+  CONCAT('R-', 1000 + q.quote_id) AS request_code,
+  q.service_address,
+  q.preferred_date,
+  q.preferred_date_end,
+  q.budget,
+  q.notes,
+  q.status,
+  q.quoted_amount,
+  q.rejection_reason,
+  q.created_at
+FROM QuoteRequest q
+WHERE q.quote_id = ? AND q.client_id = ?;
+
+SELECT * FROM QuoteRoom WHERE quote_id = ? ORDER BY room_id ASC;
+
+SELECT * FROM QuoteVersion WHERE quote_id = ? ORDER BY version_id ASC;
+
+SELECT li.*
+FROM QuoteLineItem li
+JOIN QuoteVersion v ON li.version_id = v.version_id
+WHERE v.quote_id = ?
+ORDER BY li.item_id ASC;
+
+SELECT photo_id, image_url FROM RequestPhoto WHERE quote_id = ? ORDER BY photo_id;
+
+-- 9.5 Client sends a counter-offer (a new QuoteVersion row; the request goes back to Anna)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: only while a quote is waiting for the client)
+SELECT q.quote_id, q.status, c.first_name
+FROM QuoteRequest q
+JOIN Client c ON q.client_id = c.client_id
+WHERE q.quote_id = ? AND q.client_id = ?;
+
+SELECT COUNT(*) AS cnt FROM QuoteVersion WHERE quote_id = ? AND sender_role = 'client';
+
+INSERT INTO QuoteVersion (quote_id, version_number, sender_role, sender_name, note)
+VALUES (?, ?, 'client', ?, ?);
+
+UPDATE QuoteRequest SET status = 'pending_review' WHERE quote_id = ?;
+
+-- 9.6 Client accepts the quote: the request is accepted and an installation order is created
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: only while a quote is waiting for the client)
+SELECT quote_id, preferred_date, status
+FROM QuoteRequest
+WHERE quote_id = ? AND client_id = ?;
+
+UPDATE QuoteRequest SET status = 'accepted' WHERE quote_id = ?;
+
+INSERT INTO InstallOrder (quote_id, client_id, scheduled_date, status)
+VALUES (?, ?, ?, 'scheduled');
+
+-- 9.7 Client rejects the quote or cancels the request (only while it is still open)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: only while the request is open)
+UPDATE QuoteRequest SET status = 'declined'
+WHERE quote_id = ? AND client_id = ? AND status IN ('pending_review', 'quote_ready');
+
+
+============================================================
+10. ADMIN DASHBOARD - REQUESTS AND QUOTES   (server/src/routes/admin.js)
+============================================================
+
+-- 10.1 List every request with its rooms and total area
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: date range)
+SELECT
+  q.quote_id AS request_id,
+  CONCAT('R-', 1000 + q.quote_id) AS request_code,
+  q.created_at,
+  CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  GROUP_CONCAT(r.room_name ORDER BY r.room_id SEPARATOR ', ') AS rooms,
+  COALESCE(SUM(r.total_area), 0) AS total_area,
+  q.budget,
+  q.preferred_date,
+  q.preferred_date_end,
+  q.status
+FROM QuoteRequest q
+JOIN Client c ON q.client_id = c.client_id
+LEFT JOIN QuoteRoom r ON q.quote_id = r.quote_id
+GROUP BY 
+  q.quote_id,
+  q.created_at,
+  c.first_name,
+  c.last_name,
+  q.budget,
+  q.preferred_date,
+  q.status
+ORDER BY q.quote_id DESC;
+
+-- 10.2 Anna's view of one request: client, rooms with their product price, photos, quote history
+--     Implemented by: Anten Manuuel
+SELECT q.quote_id, CONCAT('R-', 1000 + q.quote_id) AS request_code, q.service_address,
+  q.preferred_date, q.preferred_date_end, q.budget, q.notes, q.status, q.quoted_amount,
+  q.rejection_reason, q.created_at,
+  c.client_id, CONCAT(c.first_name, ' ', c.last_name) AS client_name, c.email, c.phone
+FROM QuoteRequest q
+JOIN Client c ON c.client_id = q.client_id
+WHERE q.quote_id = ?;
+
+SELECT r.*, p.unit_price, p.pricing_unit
+FROM QuoteRoom r
+LEFT JOIN Product p ON p.product_id = r.product_id
+WHERE r.quote_id = ?
+ORDER BY r.room_id;
+
+SELECT photo_id, image_url FROM RequestPhoto WHERE quote_id = ? ORDER BY photo_id;
+
+SELECT * FROM QuoteVersion WHERE quote_id = ? ORDER BY version_id;
+
+SELECT i.* FROM QuoteLineItem i JOIN QuoteVersion v ON v.version_id = i.version_id
+WHERE v.quote_id = ? ORDER BY i.item_id;
+
+-- 10.3 Anna rejects a request with an explanation (only while it is still open)
+--     Implemented by: Anten Manuuel
+UPDATE QuoteRequest SET status = 'rejected', rejection_reason = ?
+WHERE quote_id = ? AND status IN ('pending_review', 'quote_ready');
+
+-- 10.4 Quotes page: every request with all of its quote versions and line items
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: total area)
+SELECT
+  q.quote_id,
+  CONCAT('R-', 1000 + q.quote_id) AS request_code,
+  CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  q.budget,
+  q.quoted_amount,
+  q.status,
+  q.created_at,
+  (SELECT COALESCE(SUM(r.total_area), 0) FROM QuoteRoom r WHERE r.quote_id = q.quote_id) AS total_area
+FROM QuoteRequest q
+JOIN Client c ON q.client_id = c.client_id
+ORDER BY q.quote_id DESC;
+
+SELECT * FROM QuoteVersion ORDER BY version_id ASC;
+
+SELECT * FROM QuoteLineItem ORDER BY item_id ASC;
+
+-- 10.5 Anna sends a quote or a revised quote (new rows only; earlier versions are never changed)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: waste %, line type and quantity, closed requests can't be quoted)
+SELECT first_name FROM Client WHERE client_id = ?;
+
+SELECT status FROM QuoteRequest WHERE quote_id = ?;
+
+SELECT COUNT(*) AS cnt FROM QuoteVersion WHERE quote_id = ? AND sender_role = 'admin';
+
+INSERT INTO QuoteVersion (quote_id, version_number, sender_role, sender_name, note, estimated_window, waste_pct, total_amount)
+VALUES (?, ?, 'admin', ?, ?, ?, ?, ?);
+
+INSERT INTO QuoteLineItem (version_id, category, description, quantity, amount) VALUES (?, ?, ?, ?, ?);
+
+UPDATE QuoteRequest SET status = 'quote_ready', quoted_amount = ? WHERE quote_id = ?;
+
+
+============================================================
+11. ADMIN DASHBOARD - ORDERS   (server/src/routes/admin.js)
+============================================================
+
+-- 11.1 List every installation order with its client, area, materials, schedule and bill
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: material used, completion notes, waste %)
+SELECT
+  o.order_id,
+  CONCAT('O-', 1000 + o.order_id) AS order_code,
+  o.quote_id,
+  CONCAT('R-', 1000 + o.quote_id) AS request_code,
+  CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  o.scheduled_date,
+  o.status,
+  o.used_sqft,
+  o.started_at,
+  o.completed_at,
+  o.completion_notes,
+  o.created_at AS accepted_at,
+  q.quoted_amount AS agreed_amount,
+  COALESCE(SUM(r.total_area), 0) AS total_sqft,
+  GROUP_CONCAT(DISTINCT r.flooring_label ORDER BY r.room_id SEPARATOR ', ') AS materials,
+  (
+    SELECT v.estimated_window
+    FROM QuoteVersion v
+    WHERE v.quote_id = o.quote_id AND v.sender_role = 'admin'
+    ORDER BY v.version_id DESC
+    LIMIT 1
+  ) AS scheduled_window,
+  (
+    SELECT v.waste_pct
+    FROM QuoteVersion v
+    WHERE v.quote_id = o.quote_id AND v.sender_role = 'admin'
+    ORDER BY v.version_id DESC
+    LIMIT 1
+  ) AS waste_pct,
+  (
+    SELECT CONCAT('B-', 1000 + b.bill_id)
+    FROM Bill b
+    WHERE b.quote_id = o.quote_id
+    ORDER BY b.bill_id DESC
+    LIMIT 1
+  ) AS bill_code,
+  (
+    SELECT b.status
+    FROM Bill b
+    WHERE b.quote_id = o.quote_id
+    ORDER BY b.bill_id DESC
+    LIMIT 1
+  ) AS bill_status
+FROM InstallOrder o
+JOIN Client c ON o.client_id = c.client_id
+JOIN QuoteRequest q ON o.quote_id = q.quote_id
+LEFT JOIN QuoteRoom r ON o.quote_id = r.quote_id
+GROUP BY 
+  o.order_id,
+  o.quote_id,
+  c.first_name,
+  c.last_name,
+  o.scheduled_date,
+  o.status,
+  o.used_sqft,
+  o.started_at,
+  o.completed_at,
+  o.created_at,
+  q.quoted_amount
+ORDER BY o.order_id DESC;
+
+-- 11.2 Load the order being updated
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: status and start date)
+SELECT o.order_id, o.quote_id, o.client_id, o.status, DATE_FORMAT(o.started_at, '%Y-%m-%d') AS started_on,
+  q.quoted_amount
+FROM InstallOrder o
+JOIN QuoteRequest q ON o.quote_id = q.quote_id
+WHERE o.order_id = ?;
+
+-- 11.3 Start the installation (actual installation date)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: Anna enters the date)
+UPDATE InstallOrder SET status = 'in_progress', started_at = ? WHERE order_id = ?;
+
+-- 11.4 Complete the order, then generate the final bill (version 1)
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: dates, material used, notes, bill amount and note)
+UPDATE InstallOrder
+SET status = 'completed', started_at = ?, completed_at = ?, used_sqft = ?, completion_notes = ?
+WHERE order_id = ?;
+
+UPDATE QuoteRequest SET status = 'completed' WHERE quote_id = ?;
+
+SELECT bill_id FROM Bill WHERE quote_id = ? LIMIT 1;
+
+INSERT INTO Bill (quote_id, client_id, amount, status) VALUES (?, ?, ?, 'unpaid');
+
+INSERT INTO BillEvent (bill_id, event_type, version_number, amount, actor_role, actor_name, note)
+VALUES (?, 'issued', 1, ?, 'admin', 'Anna', ?);
+
+-- 11.5 Cancel the order
+--     Implemented by: Akriti Mahto
+UPDATE InstallOrder SET status = 'canceled' WHERE order_id = ?;
+
+
+============================================================
+12. ADMIN DASHBOARD - BILLS   (server/src/routes/admin.js)
+============================================================
+
+-- 12.1 List every bill with its order, client and days outstanding, plus every bill event
+--     Implemented by: Akriti Mahto
+SELECT
+  b.bill_id,
+  CONCAT('B-', 1000 + b.bill_id) AS bill_code,
+  b.quote_id,
+  (
+    SELECT CONCAT('O-', 1000 + o.order_id)
+    FROM InstallOrder o
+    WHERE o.quote_id = b.quote_id
+    ORDER BY o.order_id DESC
+    LIMIT 1
+  ) AS order_code,
+  CONCAT(c.first_name, ' ', c.last_name) AS client_name,
+  b.amount,
+  b.status,
+  b.paid_at,
+  b.created_at,
+  DATEDIFF(NOW(), b.created_at) AS days_outstanding
+FROM Bill b
+JOIN Client c ON b.client_id = c.client_id
+ORDER BY b.bill_id DESC;
+
+SELECT * FROM BillEvent ORDER BY event_id ASC;
+
+-- 12.2 Anna replies to a bill (explains a charge); a new BillEvent row
+--     Implemented by: Akriti Mahto
+SELECT first_name FROM Client WHERE client_id = ?;
+
+SELECT bill_id FROM Bill WHERE bill_id = ?;
+
+INSERT INTO BillEvent (bill_id, event_type, actor_role, actor_name, note)
+VALUES (?, 'reply', 'admin', ?, ?);
+
+-- 12.3 Anna revises a bill or gives a credit: a new numbered version is added, earlier ones are kept
+--     Implemented by: Akriti Mahto (updated by Anten Manuuel: a paid bill can't be revised)
+SELECT bill_id, status FROM Bill WHERE bill_id = ?;
+
+SELECT first_name FROM Client WHERE client_id = ?;
+
+SELECT COUNT(*) AS cnt FROM BillEvent WHERE bill_id = ? AND event_type IN ('issued', 'revised');
+
+UPDATE Bill SET amount = ?, status = 'unpaid', paid_at = NULL WHERE bill_id = ?;
+
+INSERT INTO BillEvent (bill_id, event_type, version_number, amount, actor_role, actor_name, note)
+VALUES (?, 'revised', ?, ?, 'admin', ?, ?);

@@ -1,5 +1,5 @@
 // Demo data so every dashboard query (Reports page) has results.
-// Run with `npm run db:demo` from the project root, after `npm run db:setup`.
+// Runs automatically as the last step of `npm run db:setup`, right after scripts/setup-db.js.
 //
 // What it does:
 //   1. adds the catalog products below if a product with that name doesn't exist yet, and gives each

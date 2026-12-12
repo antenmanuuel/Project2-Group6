@@ -54,17 +54,23 @@ Do this once, after cloning.
    cd Project2-Group6
    ```
 
-2. Copy `server/.env.example` to `server/.env`.
-3. In `server/.env`, set `DB_PASSWORD` to your MySQL password and `JWT_SECRET` to a random string. You can generate one with:
+2. Install the packages (root, client and server):
+
+   ```bash
+   npm run setup
+   ```
+
+3. Copy `server/.env.example` to `server/.env`.
+4. In `server/.env`, set `DB_PASSWORD` to your MySQL password and `JWT_SECRET` to a random string. You can generate one with:
 
    ```bash
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-4. Install packages and create the database with the demo data (catalog products and demo clients, so every report has results):
+5. Create the database with the admin account and demo data (catalog products and demo clients, so every report has results):
 
    ```bash
-   npm run setup
+   npm run db:setup
    ```
 
 ## Running the app
@@ -81,10 +87,9 @@ Run these from the project root:
 
 | Command | What it does |
 |---|---|
-| `npm run setup` | First-time setup: installs all packages and runs `npm run db:setup` |
+| `npm run setup` | Installs all packages (root, client and server) |
 | `npm run dev` | Starts the website and the server |
 | `npm run db:setup` | Deletes the database and creates it again with the tables, the admin account, catalog products and demo clients with requests, quotes, orders and bills (erases all local data) |
-| `npm run install:all` | Installs packages only |
 | `npm run build` | Builds the website for production |
 
 ## Working with branches

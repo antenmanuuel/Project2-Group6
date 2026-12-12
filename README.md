@@ -61,16 +61,10 @@ Do this once, after cloning.
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-4. Install packages and create the database:
+4. Install packages and create the database with the demo data (catalog products and demo clients, so every report has results):
 
    ```bash
    npm run setup
-   ```
-
-5. Load the demo data (catalog products and demo clients, so every report has results):
-
-   ```bash
-   npm run db:demo
    ```
 
 ## Running the app
@@ -87,10 +81,9 @@ Run these from the project root:
 
 | Command | What it does |
 |---|---|
-| `npm run setup` | First-time setup: installs all packages and creates the database |
+| `npm run setup` | First-time setup: installs all packages and runs `npm run db:setup` |
 | `npm run dev` | Starts the website and the server |
-| `npm run db:setup` | Creates the database, tables and admin account. Safe to run again |
-| `npm run db:demo` | Adds catalog products and demo clients with requests, quotes, orders and bills. Running it again resets the demo clients |
+| `npm run db:setup` | Deletes the database and creates it again with the tables, the admin account, catalog products and demo clients with requests, quotes, orders and bills (erases all local data) |
 | `npm run install:all` | Installs packages only |
 | `npm run build` | Builds the website for production |
 
@@ -136,12 +129,10 @@ If a pull request changes `server/sql/schema.sql`, the other partner needs to re
 
 ## Resetting the database
 
-`npm run db:setup` creates missing tables but doesn't change existing ones. After a schema change, drop the database and set it up again (this deletes all local data):
+`npm run db:setup` deletes the database and creates it again from `server/sql/schema.sql` with the admin account and demo data, so schema changes always apply. It erases all local data:
 
 ```bash
-mysql -u root -p -e "DROP DATABASE anna_flooring_db"
 npm run db:setup
-npm run db:demo
 ```
 
 ## Test accounts
@@ -149,7 +140,7 @@ npm run db:demo
 | Role | Email | Password |
 |---|---|---|
 | Admin (Anna) | `annajohnson@flooring.com` | `Anna@12345` |
-| Demo clients (after `npm run db:demo`) | `maria.garcia@demo.com`, `david.kim@demo.com`, `priya.patel@demo.com`, `tom.becker@demo.com`, `lisa.chen@demo.com`, `kevin.wright@demo.com`, `robert.brown@demo.com`, `emily.davis@demo.com`, `james.wilson@demo.com` | `Demo@12345` |
+| Demo clients | `maria.garcia@demo.com`, `david.kim@demo.com`, `priya.patel@demo.com`, `tom.becker@demo.com`, `lisa.chen@demo.com`, `kevin.wright@demo.com`, `robert.brown@demo.com`, `emily.davis@demo.com`, `james.wilson@demo.com` | `Demo@12345` |
 
 New clients register on the website and can log in once Anna approves them on the Clients page. To pay a bill, use a test card such as `4242 4242 4242 4242` with any future expiry and any 3-digit CVV. Only the last 4 digits are saved.
 

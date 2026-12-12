@@ -1,6 +1,5 @@
 -- Table definitions. Don't run this file by hand; run `npm run db:setup` instead,
--- which creates the database named in server/.env and then runs this file inside it.
--- Every statement must be safe to run again (use IF NOT EXISTS).
+-- which deletes the database named in server/.env, creates it again and then runs this file inside it.
 
 -- Everyone who signs in: clients register through the website (role defaults to 'client');
 -- the admin is created by scripts/setup-db.js.

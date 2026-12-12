@@ -1,12 +1,14 @@
 // Sets up the database on macOS, Windows or Linux:
-//   1. creates the database named in server/.env (DB_NAME) if it doesn't exist
+//   1. deletes the database named in server/.env (DB_NAME) if it exists, and creates it again
 //   2. creates the tables from sql/schema.sql
-//   3. creates the admin account (or resets its password if it already exists)
+//   3. creates the admin account (Anna) with her full details
+//   4. then `npm run db:setup` runs scripts/seed-demo.js to add the demo products and clients
 //
 // Run from the project root:   npm run db:setup
 // or from the server folder:   npm run db:setup
 //
-// Safe to run as many times as you like; it never deletes existing data.
+// Every run starts from an empty database, so there are never duplicate keys and schema
+// changes always apply. This DELETES ALL LOCAL DATA.
 
 import 'dotenv/config'
 import { existsSync, readFileSync } from 'node:fs'
@@ -19,6 +21,12 @@ const ADMIN = {
   lastName: 'Johnson',
   email: process.env.ADMIN_EMAIL || 'annajohnson@flooring.com',
   password: process.env.ADMIN_PASSWORD || 'Anna@12345',
+  address: '500 Woodward Ave',
+  city: 'Detroit',
+  state: 'MI',
+  zipCode: '48226',
+  country: 'United States',
+  phone: '(313) 555-0142',
 }
 
 const envPath = fileURLToPath(new URL('../.env', import.meta.url))
@@ -71,27 +79,33 @@ async function main() {
   }
 
   try {
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\``)
+    await connection.query(`DROP DATABASE IF EXISTS \`${dbName}\``)
+    await connection.query(`CREATE DATABASE \`${dbName}\``)
     await connection.query(`USE \`${dbName}\``)
-    step(`Database "${dbName}" is ready`)
+    step(`Database "${dbName}" deleted and created again`)
 
     await connection.query(readFileSync(schemaPath, 'utf8'))
-    step('Tables created (existing tables and data were left alone)')
+    step('Tables created')
 
     const passwordHash = await bcrypt.hash(ADMIN.password, 10)
-    const [result] = await connection.execute(
-      `INSERT INTO Client (first_name, last_name, email, password_hash, role, status)
-       VALUES (?, ?, ?, ?, 'admin', 'active') AS new_admin
-       ON DUPLICATE KEY UPDATE
-         first_name = new_admin.first_name,
-         last_name = new_admin.last_name,
-         password_hash = new_admin.password_hash,
-         role = 'admin',
-         status = 'active'`,
-      [ADMIN.firstName, ADMIN.lastName, ADMIN.email.toLowerCase(), passwordHash],
+    await connection.execute(
+      `INSERT INTO Client (first_name, last_name, email, address, city, state, zip_code, country, phone,
+         password_hash, role, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'active')`,
+      [
+        ADMIN.firstName,
+        ADMIN.lastName,
+        ADMIN.email.toLowerCase(),
+        ADMIN.address,
+        ADMIN.city,
+        ADMIN.state,
+        ADMIN.zipCode,
+        ADMIN.country,
+        ADMIN.phone,
+        passwordHash,
+      ],
     )
-    // affectedRows is 1 for a new row and 2 for an updated one.
-    step(result.affectedRows === 1 ? 'Admin account created' : 'Admin account already existed; password reset')
+    step('Admin account created')
   } finally {
     await connection.end()
   }

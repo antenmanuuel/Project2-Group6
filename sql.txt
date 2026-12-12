@@ -6,12 +6,13 @@ A ? is a placeholder: the server fills in the value safely when it runs the quer
 
 
 ============================================================
-1. DATABASE SETUP   (server/scripts/setup-db.js, npm run db:setup)
+1. DATABASE SETUP   (server/scripts/setup-db.js, part of npm run db:setup)
 ============================================================
 
 -- 1.1 Create the database
 --     Implemented by: Anten Manuuel
-CREATE DATABASE IF NOT EXISTS anna_flooring_db;
+DROP DATABASE IF EXISTS anna_flooring_db;
+CREATE DATABASE anna_flooring_db;
 USE anna_flooring_db;
 
 -- 1.2 Create the Client table   (server/sql/schema.sql)
@@ -55,16 +56,11 @@ CREATE TABLE IF NOT EXISTS Product (
   CONSTRAINT chk_product_price CHECK (unit_price >= 0)
 );
 
--- 1.4 Create Anna's admin account, or reset it if it already exists
+-- 1.4 Create Anna's admin account with her address and phone
 --     Implemented by: Anten Manuuel
-INSERT INTO Client (first_name, last_name, email, password_hash, role, status)
-VALUES (?, ?, ?, ?, 'admin', 'active') AS new_admin
-ON DUPLICATE KEY UPDATE
-  first_name = new_admin.first_name,
-  last_name = new_admin.last_name,
-  password_hash = new_admin.password_hash,
-  role = 'admin',
-  status = 'active';
+INSERT INTO Client (first_name, last_name, email, address, city, state, zip_code, country, phone,
+  password_hash, role, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'active');
 
 
 -- 1.5 Create the QuoteRequest table (a client's flooring project request)   (server/sql/schema.sql)

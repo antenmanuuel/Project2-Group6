@@ -340,7 +340,7 @@ SELECT * FROM Product ORDER BY product_id ASC;
 -- 5.2 Add a product
 --     Implemented by: Akriti Mahto
 
-INSERT INTO products 
+INSERT INTO product
 (product_name, description, flooring_type, manufacturer, style, color, unit_price, pricing_unit, dimensions, coverage_per_box) 
 VALUES
 ('Solproduct_id oak hardwood', 'Classic solproduct_id oak, refinishable.', 'Hardwood', 'Bruce', 'Plank 3¼"', 'Natural', 7.50, 'sq ft', '3¼" × random length', 22.0),
